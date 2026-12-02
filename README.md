@@ -24,7 +24,7 @@
 
 O **Hollow Fighters** é um jogo de luta para dois jogadores, desenvolvido em linguagem de programação C para a plataforma DE1-SoC. A aplicação utiliza um [coprocessador gráfico programável](https://github.com/ErickaUEFS/Coprocessador-Grafico-Programavel), implementado em Verilog, com conjunto de instruções (ISA) próprio de 32 bits e interface de acesso em Assembly ARM.
 
-A lógica do jogo é executada no processador ARM do HPS (*Hard Processor System*) sob o sistema operacional Linux, responsável pelo gerenciamento dos recursos computacionais e dos dispositivos de entrada. O coprocessador, implementado na FPGA, realiza a composição gráfica e gera o sinal VGA. A comunicação entre os componentes ocorre por entrada/saída mapeada em memória (MMIO), encapsulada no driver.
+A lógica do jogo é executada no processador ARM do HPS (*Hard Processor System*) sob o sistema operacional Linux, responsável pelo gerenciamento dos recursos computacionais e dos dispositivos de entrada. O coprocessador, implementado na FPGA, realiza a composição gráfica e gera o sinal VGA. A comunicação entre o processador ARM e o coprocessador gráfico ocorre por meio de entrada/saída mapeada em memória (MMIO). O driver em Assembly ARM disponibiliza funções que permitem à aplicação em C enviar instruções ao coprocessador gráfico sem acessar diretamente os registradores do hardware.
 
 O sistema contempla navegação por menus, seleção de personagens e arenas, níveis de dificuldade e combate com movimentação, ataques, defesa e golpes especiais. A implementação integra máquinas de estados, execução concorrente, sincronização por exclusão mútua e gerenciamento de recursos gráficos.
 
@@ -35,70 +35,95 @@ O sistema contempla navegação por menus, seleção de personagens e arenas, n�
 | `fpga/` | Projeto completo Quartus, código RTL, IPs, ROMs, `.sof` e relatórios originais. |
 | `software/` | Código C, driver Assembly ARM, cabeçalhos e Makefile. |
 | `assets/` | Recursos gráficos do pacote de software. |
-| `tests/` | Testes automatizados de software e RTL. |
-| `fpga_testes/` | Revisão parcial de referência utilizada pelos testes RTL originais. Não substitui o projeto Quartus completo. |
+| `tests/` | Testes automatizados da lógica do jogo em C e simulações dos módulos de hardware do coprocessador gráfico. |
+| `fpga_testes/` | Módulos em Verilog utilizados nos testes de simulação do coprocessador gráfico. |
 | `previas/` | Pré-visualizações e dados de cenas. |
 | `docs/` | Evidências e documentos originais de validação. |
 
-O Makefile de `tests/` foi ajustado exclusivamente para apontar para `fpga_testes/`, preservando a revisão RTL original das simulações. A validação dessa revisão não equivale à validação do projeto completo. Os arquivos de origem foram preservados; as bases temporárias do Quartus e arquivos de backup foram excluídos. Os hashes em `docs/pacote_original/SHA256SUMS.txt` referem-se à estrutura do pacote original, anterior à reorganização.
 
 ## Pré-requisitos
 
 - Kit de desenvolvimento DE1-SoC (Cyclone V, dispositivo 5CSEMA5F31C6), com Linux embarcado no HPS e acesso à ponte HPS–FPGA.
-- Quartus Prime Lite Edition com suporte à família Cyclone V. O relatório de compilação do pacote de hardware atualizado identifica a versão 25.1std.0.
-- Cabo USB-Blaster para programação da FPGA, monitor VGA e teclado USB com WASD, setas e Enter do teclado numérico.
+- Quartus Prime Lite Edition com suporte à família Cyclone V. 
+- Cabo USB-Blaster para programação da FPGA, monitor VGA e teclado USB com teclas W-A-S-D, setas e Enter do teclado numérico.
 - GCC para ARMv7/Linux, GNU Make e acesso ao terminal da placa com permissões para `/dev/mem` e `/dev/input/eventN`.
-- Para transferência pela rede: SSH e SCP. Para testes em computador: GCC; opcionalmente, Verilator, compilador C++ e Python 3 com Pillow para simulações e prévias.
+- Para transferência pela rede: SSH e SCP. Para testes em computador: GCC.
 
 ## Como instalar e executar
 
-**Configuração de referência:** DE1-SoC, Cyclone V 5CSEMA5F31C6, HPS ARM Cortex-A9, Linux embarcado e monitor VGA. A revisão física da placa (Rev.), a versão da imagem Linux/kernel e o modelo do monitor utilizados na demonstração não constam nos registros disponíveis; devem ser anotados no relatório experimental. A identificação do ambiente Linux pode ser obtida por `uname -a` e `cat /etc/os-release` (se disponível).
+A instalação e a execução do Hollow Fighters envolvem duas etapas, correspondentes à implementação do hardware e à execução do software na plataforma DE1-SoC.
 
-O projeto é composto pelo hardware do coprocessador e pelo software do jogo. A execução requer as versões compatíveis de ambos, uma vez que a aplicação utiliza os formatos de instruções e os recursos gráficos da arquitetura atualizada.
+Na primeira etapa, a FPGA é configurada com o circuito digital do coprocessador gráfico por meio do arquivo .sof, gerado pelo Quartus Prime e disponibilizado no diretório fpga/. Após a configuração, o coprocessador estará apto a receber instruções gráficas do processador ARM e gerar as imagens exibidas no monitor VGA.
 
-### 1. Gravação do hardware na FPGA
+Na segunda etapa, os arquivos do diretório software/, que incluem a aplicação em C e o driver em Assembly ARM, devem ser transferidos para o ambiente Linux da placa, compilados e executados. A aplicação é responsável pelo processamento das entradas do teclado, pela lógica do jogo e pelo envio de instruções ao coprocessador gráfico.
 
-1. Baixar ou clonar o repositório e acessar o diretório `fpga/`, que contém o projeto completo de hardware.
-2. No Quartus, acessar **File > Open Project** e abrir `soc_system.qpf` no diretório do projeto completo.
-3. Verificar `soc_system.qsys`, os IPs e os arquivos de inicialização das ROMs, especialmente `sprites105`, `tiles655` e `tilemap_0.hex` a `tilemap_5.hex`. Alterações no Platform Designer requerem nova geração do sistema antes da compilação.
-4. Executar **Processing > Start Compilation**. Em **Tools > Programmer**, selecionar o USB-Blaster, adicionar `output_files/soc_system.sof` e iniciar a programação em **Start**.
-5. Conectar o monitor à saída VGA e o teclado USB à placa. Inicializar o Linux do HPS com a ponte HPS–FPGA habilitada.
+### 1. Configuração do coprocessador gráfico na FPGA
 
-> O pacote completo de FPGA já contém um `.sof`. A substituição de módulos por versões parciais da pasta `fpga_testes/` requer verificação de compatibilidade: o projeto completo contém o suporte a 105 imagens e à leitura de FPS.
+1. Acessar o [repositório do Hollow Fighters](https://github.com/ErickaUEFS/Hollow-Fighters), selecionar **Code > Download ZIP** e extrair os arquivos no computador.
+2. Conectar a placa DE1-SoC ao computador por meio da interface USB-Blaster e ligar a placa.
+3. Abrir o Quartus Prime e acessar **Tools > Programmer**.
+4. Em **Hardware Setup**, selecionar o USB-Blaster.
+5. Em **Add File**, selecionar o arquivo `fpga/output_files/soc_system.sof`, disponibilizado no repositório.
+6. Marcar a opção **Program/Configure** e clicar em **Start** para configurar a FPGA.
+7. Conectar o monitor à saída VGA e o teclado à porta USB da placa.
+8. Inicializar o sistema operacional Linux da placa, assegurando que a interface de comunicação entre o HPS e a FPGA esteja habilitada.
 
-### 2. Compilação do jogo no Linux embarcado
+### 2. Compilação e execução do jogo na DE1-SoC
 
-A transferência do diretório `software/` para a placa deve ocorrer a partir da raiz do repositório. Os valores de `USUARIO` e `IP_DA_PLACA` devem corresponder ao ambiente de execução:
+Após configurar o coprocessador gráfico na FPGA, é necessário transferir os arquivos do jogo para o sistema operacional Linux da placa, compilar o código-fonte e executar a aplicação.
+
+#### Transferência dos arquivos para a DE1-SoC
+
+1. Acessar a pasta em que o arquivo ZIP do repositório foi baixado e extrair seu conteúdo.
+2. Abrir a pasta extraída `Hollow-Fighters-main`, que contém os diretórios `fpga/`, `software/`, `assets/`, entre outros.
+3. Abrir um terminal nesse diretório. No Windows, clicar com o botão direito do mouse em um espaço vazio da pasta e selecionar **Abrir no Terminal**.
+4. Com o computador e a placa DE1-SoC conectados à mesma rede, executar o seguinte comando:
 
 ```bash
-USUARIO=usuario_da_placa
-IP_DA_PLACA=ip_da_placa
-scp -r software "$USUARIO@$IP_DA_PLACA:~/"
-ssh "$USUARIO@$IP_DA_PLACA"
+scp -r software usuario@192.168.1.100:~/
 ```
 
-No terminal da DE1-SoC:
+Substituir `usuario` pelo nome de usuário do Linux da placa e `192.168.1.100` pelo endereço IP da DE1-SoC.
+
+Caso seja solicitada uma senha, informar a senha do usuário do Linux da placa. Após a conclusão da transferência, o diretório `software/` estará disponível na pasta pessoal desse usuário na DE1-SoC.
+
+#### 2.3. Compilação do jogo
+
+Acessar o diretório transferido para a placa:
 
 ```bash
 cd ~/software
+```
+
+Remover possíveis arquivos de compilações anteriores:
+
+```bash
 make clean
+```
+
+Compilar o jogo:
+
+```bash
 make
+```
+
+Ao término da compilação, será gerado o arquivo executável `hollow_fighters`.
+
+#### 2.4. Execução do jogo
+
+Com o monitor conectado à saída VGA e o teclado USB conectado à placa, executar:
+
+```bash
 sudo ./hollow_fighters
 ```
 
-O Makefile compila os módulos C e o driver Assembly, utilizando as bibliotecas de matemática, temporização e threads POSIX (`-lm -lrt -pthread`). O executável é `hollow_fighters`. O programa procura automaticamente um teclado compatível. O dispositivo de entrada também pode ser especificado explicitamente:
+O comando `sudo` permite executar a aplicação com as permissões necessárias para acessar os dispositivos de entrada e os registradores do coprocessador gráfico.
 
-```bash
-sudo ./hollow_fighters /dev/input/event0
-```
+O programa identifica automaticamente um teclado compatível e inicia o jogo, cuja interface gráfica será exibida no monitor VGA.
 
-Para registrar as medições de desempenho em um arquivo:
+Para conhecer os controles e as regras da partida, consultar a seção **Como jogar**.
 
-```bash
-sudo ./hollow_fighters --detalhado | tee -i desempenho.log
-```
-
-O encerramento pelo terminal ocorre com `Ctrl+C`. Em caso de falha do driver, devem ser verificadas as permissões, a configuração da ponte e a versão do hardware carregado. Falhas de entrada requerem a verificação dos dispositivos em `/dev/input/`.
+Para encerrar a aplicação, pressionar `Ctrl+C` no terminal utilizado para iniciar o jogo.
 
 ## Como jogar
 
@@ -115,7 +140,7 @@ A abertura dura nove segundos e não pode ser pulada. No menu, W/S ou ↑/↓ se
 
 Na pausa, W/S ou ↑/↓ alternam entre **CONTINUAR** e **MENU**; Espaço ou Enter numérico confirmam. Na tela de resultado, um novo pressionamento de Esc retorna ao menu, conforme a versão de software de 17/11.
 
-Os personagens disponíveis são Hornet, Ryu, Chun-Li e Knight. As arenas são Templo, Dragão, Espaço, Castelo Pôr do Sol e Salão Azul. A dificuldade altera a velocidade horizontal de ambos os jogadores: Fácil (70 pixels/s), Normal (112 pixels/s) e Difícil (392 pixels/s).
+Os personagens disponíveis são Hornet, Ryu, Chun-Li e Knight. As arenas são Templo, Dragão, Espaço, Castelo e Salão Azul. A dificuldade altera a velocidade horizontal de ambos os jogadores: Fácil (70 pixels/s), Normal (112 pixels/s) e Difícil (392 pixels/s).
 
 ## Requisitos de projeto
 
