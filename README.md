@@ -356,72 +356,102 @@ A interface de comunicação passou a disponibilizar os seguintes registradores:
 
 ## Testes e resultados
 
-## Testes e resultados
+A validação do Hollow Fighters foi realizada por meio de testes da lógica do jogo, simulações dos circuitos digitais, pré-visualizações das interfaces e execução na plataforma DE1-SoC.
 
 ### 1. Testes de software
 
-A lógica do combate foi testada em computador, sem depender da FPGA, utilizando funções que substituem o driver durante os testes. Foram aprovadas as verificações de movimentação, ataques, defesa, pausa e resultado. O teste automatizado de desempenho permanece pendente de ajuste.
+Os testes executam as funções originais do jogo em situações controladas, simulando comandos do teclado e condições específicas de combate. Para permitir a execução em um computador convencional, o arquivo `gpu_mock.c` disponibiliza funções que substituem temporariamente o driver em Assembly.
 
-Para executar os testes:
+Cada teste compara os valores produzidos pela lógica do jogo com os resultados esperados.
+
+| Teste | Comportamento verificado |
+|---|---|
+| Movimentação | Atualização das posições dos personagens, saltos e limites da arena. |
+| Ataques | Aplicação de dano, alcance dos golpes e execução dos especiais. |
+| Defesa | Bloqueio de ataques, consumo de energia e quebra de guarda. |
+| Comandos | Processamento de pressionamentos de teclas e ações simultâneas. |
+| Controle da partida | Pausa, retomada e determinação do resultado. |
+
+Para executar os testes em um computador Linux, acessar o diretório `software/` e executar:
 
 ```bash
-cd software
 make test
 ```
 
-[Registro dos testes de software](docs/evidencias/testes-software.log).
+![Resultados dos testes automatizados](docs/evidencias/resultado-testes-software.png)
+
+*Resultados da execução dos testes de software.*
 
 
+[Consultar registro dos testes de software](docs/evidencias/testes-software.log).
 
-As prévias geradas em software permitem verificar a disposição dos elementos gráficos durante o desenvolvimento do jogo.
+Já as simulações são realizadas com o Verilator, utilizando arquivos em SystemVerilog que fornecem sinais de entrada aos circuitos e verificam suas respostas.
 
-![Animação de abertura](previas/introducao.gif)
+- **`tb_sprite.sv`:** verifica a renderização, a transparência, a escala e a sobreposição dos sprites.
+- **`tb_quadro.sv`:** verifica a composição dos quadros e a troca das memórias de imagem.
+- **`tb_uc.sv`:** verifica a comunicação entre a Unidade de Controle, o banco de registradores e o motor de sprites.
 
-*Pré-visualização da abertura do jogo.*
-
-![Interfaces do jogo](previas/telas.png)
-
-*Pré-visualização dos menus, da seleção de personagens e das arenas.*
-
-### 3. Simulações de hardware
-
-O Verilator foi utilizado para verificar a renderização dos sprites, a composição dos quadros, a sincronização do vídeo e a integração entre os módulos de controle.
+Para executar as simulações, acessar o diretório `tests/` e utilizar:
 
 ```bash
-cd tests
 make rtl
 make lint
 ```
 
-Os resultados das simulações dos módulos de referência estão disponíveis no [registro de validação](docs/pacote_original/VALIDACAO.txt).
+Os resultados das simulações dos módulos de referência encontram-se no [registro de validação](docs/pacote_original/VALIDACAO.txt).
 
-### 4. Resultados na DE1-SoC
+### 3. Pré-visualização das interfaces
 
-A execução na placa demonstra a integração entre a lógica do jogo e o coprocessador gráfico, com a exibição dos personagens, ataques, cenários e indicadores da partida no monitor VGA.
+A composição das telas foi verificada por meio de imagens geradas a partir dos elementos gráficos definidos pela aplicação em C. O programa `renderizar.py` utiliza esses dados para reproduzir visualmente as cenas do jogo.
+
+![Abertura animada](previas/introducao.gif)
+
+*Pré-visualização da animação de abertura.*
+
+![Interfaces do jogo](previas/telas.png)
+
+*Pré-visualizações dos menus, da seleção de personagens e das arenas durante o desenvolvimento.*
+
+Essas imagens permitem avaliar a organização dos elementos gráficos antes da execução na FPGA.
+
+### 4. Validação das mecânicas de combate
+
+A detecção de colisões considera a sobreposição entre a região de alcance do ataque e a área atingível do adversário. A animação apresenta situações em que o golpe está dentro e fora do alcance necessário para aplicar dano.
+
+![Detecção de colisões](docs/evidencias/Hollow_Fighters_Colisoes.gif)
+
+*Demonstração da região de alcance do slash e das condições de colisão.*
+
+### 5. Execução na DE1-SoC
+
+A execução na placa permite verificar o funcionamento integrado da aplicação em C, do driver em Assembly ARM e do coprocessador gráfico.
 
 ![Partida na DE1-SoC](docs/evidencias/partida.gif)
 
-*Execução do combate na plataforma DE1-SoC.*
+*Demonstração da movimentação dos personagens, dos ataques e da atualização dos elementos gráficos durante uma partida.*
 
-![Resultado de empate](docs/evidencias/empate.jpeg)
+![Resultado da partida](docs/evidencias/empate.jpeg)
 
-*Tela de resultado da partida exibida no monitor VGA.*
+*Tela de resultado de empate exibida no monitor VGA.*
 
-### 5. Desempenho
+### 6. Avaliação de desempenho
 
-O desempenho foi avaliado durante a execução do jogo na DE1-SoC, considerando a frequência de atualização, o tempo de resposta aos comandos e a utilização do processador.
+Durante a execução do jogo, foram registradas a frequência de atualização da aplicação, a utilização do processador e o tempo de resposta aos comandos do teclado.
 
 ![Medições de desempenho](docs/evidencias/metricas.jpeg)
 
-*Registro das medições de desempenho no terminal.*
+*Registro das medições realizadas durante a execução na DE1-SoC.*
 
 | Indicador | Resultado observado |
-|---|---|
+|---|---:|
 | Taxa de atualização no ARM | 60,0 quadros/s |
-| Tempo médio de resposta durante o combate | 6,9 a 13,7 ms |
-| Utilização da CPU durante o combate | 0,3% a 0,4% |
+| Taxa de quadros na FPGA | 59–60 quadros/s |
+| Tempo médio de resposta durante o combate | 6,9–13,7 ms |
+| Utilização da CPU durante o combate | 0,3–0,4% |
 
-Os resultados indicam que o sistema supera a frequência mínima exigida de 30 atualizações por segundo, apresentando baixo consumo de processamento. Os tempos de resposta correspondem às médias registradas até a conclusão do processamento no ARM, não incluindo necessariamente o tempo até a exibição da imagem no monitor.
+O sistema superou a frequência mínima exigida de 30 atualizações por segundo. A baixa utilização do processador evidencia a distribuição do processamento entre o ARM e o coprocessador gráfico.
+
+Os tempos de resposta apresentados correspondem às médias registradas até a conclusão do processamento no ARM, não incluindo necessariamente o intervalo até a exibição da imagem no monitor. A latência máxima ainda requer validação.
 
 
 ## Limitações e melhorias possíveis
