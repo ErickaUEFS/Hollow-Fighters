@@ -1,0 +1,23 @@
+# Software / testes
+*.o
+*.d
+/software/hollow_fighters
+/tests/build/
+__pycache__/
+*.pyc
+
+# Bases temporárias do Quartus (preservar IPs, ROMs, SOF e relatórios)
+/fpga/db/
+/fpga/incremental_db/
+/fpga/.qsys_edit/
+/fpga/greybox_tmp/
+/fpga/stamp/
+*.bak
+*~
+*.qws
+
+# Arquivos locais
+.DS_Store
+Thumbs.db
+.env
+.env.local

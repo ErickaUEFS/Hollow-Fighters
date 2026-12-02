@@ -1,0 +1,14 @@
+make: Entering directory '/tmp/pbl3read/Hollow_Fighters_17 Nov/HollowFighters/software'
+mkdir -p ../tests/build
+gcc -D_POSIX_C_SOURCE=200809L -std=c99 -O2 -Wall -Wextra -pedantic -Werror -I. jogo.c entrada.c grafico.c telas.c luta.c ../tests/gpu_mock.c ../tests/teste_luta.c -lm -lrt -pthread -o ../tests/build/teste_jogo
+../tests/build/teste_jogo
+OK: especiais, dano, clique, pausa, pulo, resultados, pulsos e thread.
+gcc -D_POSIX_C_SOURCE=200809L -std=c99 -O2 -Wall -Wextra -pedantic -Werror -I. jogo.c entrada.c grafico.c telas.c luta.c ../tests/gpu_mock.c ../tests/teste_defesa.c -lm -lrt -pthread -o ../tests/build/teste_defesa
+../tests/build/teste_defesa
+OK: guarda dos dois jogadores, quatro especiais, quebra e resultado por Esc.
+gcc -D_POSIX_C_SOURCE=200809L -std=c99 -O2 -Wall -Wextra -pedantic -Werror -I. desempenho.c ../tests/teste_desempenho.c -lm -lrt -pthread -o ../tests/build/teste_desempenho
+/usr/bin/ld: /tmp/cczhxvgu.o: in function `desempenho_quadro':
+desempenho.c:(.text+0x8e8): undefined reference to `asm_gpu_ler_fps'
+collect2: error: ld returned 1 exit status
+make: *** [Makefile:30: test] Error 1
+make: Leaving directory '/tmp/pbl3read/Hollow_Fighters_17 Nov/HollowFighters/software'

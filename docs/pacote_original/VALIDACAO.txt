@@ -1,0 +1,36 @@
+Validacao da entrega - Hollow Fighters
+
+C / regras de estados: PASSOU
+- Abertura de 9000 ms sem pulo por tecla.
+- Menu e edicao/cancelamento de dificuldade.
+- Confirmacoes individuais nas duas ordens e no mesmo quadro.
+- Teclas seguradas nao confirmam a tela seguinte.
+- Personagens iguais permitidos e selecao confirmada travada.
+- Arena controlada somente pelo P1.
+- Todas as combinacoes visuais de personagens revisadas automaticamente.
+- Limite maximo medido: 61/64 sprites.
+- Cena sem alteracoes nao envia novos comandos.
+
+Compilacao ARM: PASSOU
+- Codigo C completo e driver Assembly compilados e ligados para ARMv7 Cortex-A9.
+- Alvo Linux armhf, EABI5 hard-float, libc 2.13.
+- Verificacao de compilacao; executavel nao foi rodado na placa.
+
+Simulacoes Verilator: PASSARAM
+- tb_sprite: ROM sincrona, transparencia, prioridade, IDs 0 e 63, imagem 94,
+  escalas 1/2/4, espelhos H/V, corte e atributos congelados por quadro.
+- tb_quadro: 76800 pixels, alinhamento cor/endereco, mux base/sprites e VSYNC.
+- tb_uc: LOAD_REG, SPR_CRIAR e SPR_MOVER pela UC/banco/motor.
+
+Lint da ghrd_top: PASSOU SEM ERROS
+- Usa definicoes reduzidas de IPs do fabricante para conferir as conexoes.
+- Ha avisos de largura de sinais nos modulos originais usados como dependencias.
+
+Previas: GERADAS
+- Mesmos sprites e tiles do pacote original.
+- JSONs de atributos produzidos pelas chamadas da camada grafica em C.
+- MIF de sprites comparado byte a byte com BIN: identicos.
+- GIF: 9000 ms.
+
+Ainda necessario: compilacao/sintese e timing no Quartus, programacao do novo
+SOF e teste de teclado/video/desempenho na DE1-SoC real.

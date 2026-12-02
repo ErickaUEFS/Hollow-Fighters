@@ -1,0 +1,38 @@
+HOLLOW FIGHTERS — LUTA EM C
+
+Compilar no Linux ARM da DE1-SoC: cd software; make clean; make
+Executar: sudo ./hollow_fighters [caminho opcional /dev/input/eventN]
+Testes no computador: cd software; make test (GPU simulada).
+
+P1: A/D movimento, W pulo, ESPACO ataque/especial.
+P2: setas esquerda/direita movimento, cima pulo, ENTER DO NUMPAD ataque/especial.
+ESC pausa. Na pausa: W/S ou setas; ESPACO ou ENTER NUMPAD confirma.
+
+Uma partida equivale a um round de 99 segundos. Resultado permanece 5 segundos.
+Vida 100; golpe normal 4; especial 8 ao todo (imediato no Hadouken).
+Acerto normal fornece 10 de energia no chao, 14 no ar ou 18 ao acertar nos 250 ms a partir do fim de um slash normal que o adversario errou. Vale o maior bonus. Especiais nao geram energia. Com 100, o proximo clique dispara o especial.
+Empate por vidas iguais; LASQUINE e PERFECT aparecem juntos se o vencedor cumprir ambos.
+PERFECT requer nunca ter recebido dano. LASQUINE requer KO causado por especial.
+Especial que erra nao causa dano nem paralisa o adversario.
+Ryu prepara por 200 ms e permanece na pose ate o Hadouken acertar o alvo ou chegar a borda. Nesse instante Ryu pode andar e atacar. Um Hadouken acertado aplica 8 de dano de uma vez, paralisa por 1 s e treme o fundo por 200 ms.
+Chun-Li fica parada por 3 segundos; alvo fica preso se estiver no alcance dos chutes.
+Knight empurra ate a borda; Hornet puxa ate retornar. Ambos ficam presos durante o efeito.
+Os dois especiais causam os mesmos 8 pontos independentemente da distancia.
+Dificuldade multiplica velocidade horizontal por 1 / 1,6 / 5,6. Velocidades: 70 / 112 / 392 pixels por segundo. Escolha nas opcoes salva imediatamente, inclusive com ESC.
+Durante o golpe normal no ar, as teclas de movimento permitem avancar, parar e recuar. A orientacao do slash permanece a do inicio do golpe.
+Pulo usa impulso de 330 px/s e gravidade de 550 px/s2: altura aproximada de 97 pixels.
+Animacoes usam IDs 0..47 e idles adicionais 97..100; slash lateral 59.
+
+Arquitetura: thread evdev com poll e mutex, snapshots consumidos no loop principal.
+Apenas a thread principal altera jogo e envia comandos GPU. Fisica em passos de 10 ms.
+Pausa congela fisica, especiais e cronometro; desfaz o deslocamento visual do tremor.
+A API grafica agora aceita IDs ate 100 (o limite antigo 94 escondia os novos idles).
+Personagens e projeteis usam escala 4. Textos continuam pela API existente de letras-sprites.
+O tremor chama asm_bg_mover, direcoes 2/3, com deslocamento relativo de +/-2 pixels.
+Exige que a FPGA carregada implemente esse comando e contenha a ROM atualizada.
+Dados da ROM (BIN, MIF e mapa CSV) sincronizados com o ZIP recebido. Previa antiga nao foi regenerada.
+Logica Assembly/Verilog nao alterada; veja CORRECOES_BALANCEAMENTO.txt para o limite de IDs na FPGA.
+
+VALIDACAO: todos os C compilados com avisos habilitados; testes de logica e thread
+executados com AddressSanitizer e UndefinedBehaviorSanitizer. LeakSanitizer desabilitado
+por incompatibilidade com o ambiente de execucao. Nao executado na placa fisica.

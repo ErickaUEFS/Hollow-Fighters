@@ -1,0 +1,106 @@
+﻿id,grupo,sprite,endereco_inicial_decimal,endereco_inicial_hex,endereco_final_hex
+0,Hornet,idle/01.png,0,0000,00FF
+1,Hornet,caminhando/01.png,256,0100,01FF
+2,Hornet,caminhando/03.png,512,0200,02FF
+3,Hornet,pulando/01.png,768,0300,03FF
+4,Hornet,pulando/04.png,1024,0400,04FF
+5,Hornet,atacando base exemplo/01.png,1280,0500,05FF
+6,Hornet,ataque para cima/01.png,1536,0600,06FF
+7,Hornet,ataque para baixo/01.png,1792,0700,07FF
+8,Hornet,ataque especial (lança a agulha)/03.png,2048,0800,08FF
+9,Hornet,ataque especial (lança a agulha)/07.png,2304,0900,09FF
+10,Hornet,sendo derrotada/02.png,2560,0A00,0AFF
+11,Hornet,agulha/01.png,2816,0B00,0BFF
+12,Ryu,parado/01.png,3072,0C00,0CFF
+13,Ryu,andando/01.png,3328,0D00,0DFF
+14,Ryu,andando/02.png,3584,0E00,0EFF
+15,Ryu,pulando/01_preparacao.png,3840,0F00,0FFF
+16,Ryu,pulando/02_no_ar.png,4096,1000,10FF
+17,Ryu,atacando pro lado/01.png,4352,1100,11FF
+18,Ryu,atacando pra cima/01.png,4608,1200,12FF
+19,Ryu,atacando pra baixo/01.png,4864,1300,13FF
+20,Ryu,ataque especial/01_preparacao.png,5120,1400,14FF
+21,Ryu,ataque especial/02_lancamento.png,5376,1500,15FF
+22,Ryu,morrendo/01.png,5632,1600,16FF
+23,Ryu,ataque especial/03_hadouken.png,5888,1700,17FF
+24,Chun-Li,idle/01.png,6144,1800,18FF
+25,Chun-Li,caminhando/01.png,6400,1900,19FF
+26,Chun-Li,caminhando/02.png,6656,1A00,1AFF
+27,Chun-Li,pulando/01_preparacao.png,6912,1B00,1BFF
+28,Chun-Li,pulando/02_no_ar.png,7168,1C00,1CFF
+29,Chun-Li,Ataque base/01_lateral.png,7424,1D00,1DFF
+30,Chun-Li,atacando pra cima/01.png,7680,1E00,1EFF
+31,Chun-Li,atacando pra baixo/01.png,7936,1F00,1FFF
+32,Chun-Li,ataque especial/01_chute_alto.png,8192,2000,20FF
+33,Chun-Li,ataque especial/02_recolhimento.png,8448,2100,21FF
+34,Chun-Li,derrotada/01.png,8704,2200,22FF
+35,Chun-Li,ataque especial/03_chute_horizontal.png,8960,2300,23FF
+36,Knight,idle/01.png,9216,2400,24FF
+37,Knight,andando/01.png,9472,2500,25FF
+38,Knight,andando/02.png,9728,2600,26FF
+39,Knight,pulando/01_preparacao.png,9984,2700,27FF
+40,Knight,pulando/02_no_ar.png,10240,2800,28FF
+41,Knight,ataque normal para o lado/01.png,10496,2900,29FF
+42,Knight,ataque pra cima/01.png,10752,2A00,2AFF
+43,Knight,ataque pra baixo/01.png,11008,2B00,2BFF
+44,Knight,ataque especial/01_preparacao.png,11264,2C00,2CFF
+45,Knight,ataque especial/02_lancamento.png,11520,2D00,2DFF
+46,Knight,derrotado/01.png,11776,2E00,2EFF
+47,Knight,projetil do especial/01.png,12032,2F00,2FFF
+48,Selecao,personagens/hornet.png,12288,3000,30FF
+49,Selecao,personagens/ryu.png,12544,3100,31FF
+50,Selecao,personagens/chun_li.png,12800,3200,32FF
+51,Selecao,personagens/knight.png,13056,3300,33FF
+52,Selecao,arenas/templo_verde.png,13312,3400,34FF
+53,Selecao,arenas/lua_monte_fuji.png,13568,3500,35FF
+54,Selecao,arenas/espaco.png,13824,3600,36FF
+55,Selecao,arenas/castelo_por_do_sol.png,14080,3700,37FF
+56,Selecao,arenas/salao_azul.png,14336,3800,38FF
+57,Estrelas,estrela_amarela,14592,3900,39FF
+58,Estrelas,estrela_branca,14848,3A00,3AFF
+59,Efeito,slash,15104,3B00,3BFF
+60,Efeito,slash_cima,15360,3C00,3CFF
+61,Letras,A,15616,3D00,3DFF
+62,Letras,B,15872,3E00,3EFF
+63,Letras,C,16128,3F00,3FFF
+64,Letras,D,16384,4000,40FF
+65,Letras,E,16640,4100,41FF
+66,Letras,F,16896,4200,42FF
+67,Letras,G,17152,4300,43FF
+68,Letras,H,17408,4400,44FF
+69,Letras,I,17664,4500,45FF
+70,Letras,J,17920,4600,46FF
+71,Letras,K,18176,4700,47FF
+72,Letras,L,18432,4800,48FF
+73,Letras,M,18688,4900,49FF
+74,Letras,N,18944,4A00,4AFF
+75,Letras,O,19200,4B00,4BFF
+76,Letras,P,19456,4C00,4CFF
+77,Letras,Q,19712,4D00,4DFF
+78,Letras,R,19968,4E00,4EFF
+79,Letras,S,20224,4F00,4FFF
+80,Letras,T,20480,5000,50FF
+81,Letras,U,20736,5100,51FF
+82,Letras,V,20992,5200,52FF
+83,Letras,W,21248,5300,53FF
+84,Letras,X,21504,5400,54FF
+85,Letras,Y,21760,5500,55FF
+86,Letras,Z,22016,5600,56FF
+87,Numeros,0,22272,5700,57FF
+88,Numeros,1,22528,5800,58FF
+89,Numeros,2,22784,5900,59FF
+90,Numeros,3,23040,5A00,5AFF
+91,Numeros,4,23296,5B00,5BFF
+92,Numeros,5,23552,5C00,5CFF
+93,Numeros,6,23808,5D00,5DFF
+94,Numeros,7,24064,5E00,5EFF
+95,Numeros,8,24320,5F00,5FFF
+96,Numeros,9,24576,6000,60FF
+97,Hornet,idle/02,24832,6100,61FF
+98,Ryu,idle/02,25088,6200,62FF
+99,Chun-Li,idle/02,25344,6300,63FF
+100,Knight,idle/02,25600,6400,64FF
+101,Hornet,defesa,25856,6500,65FF
+102,Ryu,defesa,26112,6600,66FF
+103,Chun-Li,defesa,26368,6700,67FF
+104,Knight,defesa,26624,6800,68FF

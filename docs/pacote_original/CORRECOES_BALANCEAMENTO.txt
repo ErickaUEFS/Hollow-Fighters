@@ -1,0 +1,27 @@
+CORRECOES E BALANCEAMENTO
+
+Software: pulo cerca de 97 pixels (antes 47); normal 4 de dano; especial 8 total;
+Energia: 10 no chao, 14 no ar, 18 no contra-ataque. O ataque normal dura 360 ms. O contra-ataque vale por 250 ms a partir do fim do slash que errou.
+Vida total: 100. Velocidades: FACIL 70, NORMAL 112, DIFICIL 392 pixels/s.
+Dificuldade agora salva imediatamente ao navegar; ESC tambem conserva a escolha.
+Cronometro usa tempo real ativo (99 segundos) em vez de tempo fisico limitado a 250 ms por quadro.
+Barras de vida: altura 20, fundo azul claro, preenchimento azul e base preta.
+Barras de energia: altura 5, amarelas; P2 preenchida da direita para esquerda.
+
+ATENCAO — NUMEROS 8/9 E IDLES NA FPGA
+Os IDs recebidos ja correspondem ao C: numeros 87..96, idles 97..100.
+O Motor_sprite.v presente neste pacote, linha 174, ainda tem:
+    else if (quadro_ativo[id] && quadro_img[id] < 95) begin
+Esse limite descarta 95 (numero 8), 96 (numero 9), e 97..100 (novos idles).
+Se esta e a versao usada na placa, alterar manualmente para:
+    else if (quadro_ativo[id] && quadro_img[id] < 101) begin
+Compilar e carregar novamente o FPGA com a ROM nova. Trocar apenas o executavel C
+nao elimina esse filtro de hardware. A logica Verilog nao foi modificada neste pacote,
+respeitando que a equipe cuida da FPGA. O novo MIF de dados foi copiado para
+fpga/Memoria/sprites95.mif, mantendo o nome esperado pelo IP existente.
+
+Testes: make test, C com -Werror; pulo e aterrissagem; velocidade medida apos
+selecionar dificuldade e sair por ESC; 10 acertos; especiais 2x; todos os digitos;
+IDs idle; temporizacao com quadro lento; pausa e thread evdev.
+AddressSanitizer/UndefinedBehaviorSanitizer passaram (leak detection desativada
+por restricao do ambiente). Sem teste fisico na DE1-SoC.
