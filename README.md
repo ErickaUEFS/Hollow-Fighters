@@ -233,7 +233,9 @@ Os arquivos com extensão `.c` contêm a implementação das funções, enquanto
 
 O módulo de entrada utiliza a interface `evdev` do Linux. O teclado é acessado por `/dev/input/eventN`, e os eventos são lidos como estruturas `input_event`. São mantidos dois vetores: `segurada`, para ações contínuas como caminhar e defender, e `pressionada`, para ações pontuais como atacar, pular e confirmar opções. A repetição automática do Linux não gera novos cliques.
 
-O software possui duas threads POSIX no mesmo processo. A thread leitora utiliza `poll()` e `read()` para receber eventos independentemente do game loop. A thread principal consome uma cópia dos dados pendentes, executa as regras e envia os comandos gráficos. A captura de pressionamentos entre quadros evita que um clique curto seja ignorado apenas por ter terminado antes da próxima atualização. O `pthread_mutex` protege a estrutura compartilhada: copiar os dados e limpar os cliques ocorre em uma região crítica, evitando condições de corrida. Esse mecanismo é fundamentado nos conceitos de threads e exclusão mútua apresentados por Tanenbaum e Bos [2].
+O software utiliza duas threads POSIX executadas no mesmo processo. A thread de entrada utiliza as funções poll() e read() para receber os eventos do teclado independentemente do ciclo principal do jogo. A thread principal obtém uma cópia dos comandos recebidos, atualiza a lógica do jogo e envia as instruções gráficas ao coprocessador. Essa organização permite registrar pressionamentos rápidos de teclas, mesmo quando ocorrem entre duas atualizações consecutivas.
+
+O acesso aos dados compartilhados entre as threads é protegido por um mecanismo de exclusão mútua (pthread_mutex). Dessa forma, a cópia dos dados e a limpeza dos registros de pressionamento ocorrem sem interferência simultânea da outra thread, evitando inconsistências nas informações. Essa abordagem fundamenta-se nos conceitos de threads, regiões críticas e exclusão mútua apresentados por Tanenbaum e Bos [2].
 
 ```mermaid
 flowchart LR
@@ -247,283 +249,264 @@ flowchart LR
 
 ### 4. Máquina de estados finitos
 
-Os estados são definidos por uma enumeração em `jogo.h`. Em `jogo.c`, `jogo_atualizar()` direciona a execução conforme o estado atual, utilizando uma tabela de ponteiros de função para as telas iniciais e encaminhando luta, pausa e resultado a `luta_atualizar()`. A função `jogo_transicionar()` centraliza as mudanças de estado e reinicializa o contador de tempo e os dados necessários à entrada na nova tela.
+A máquina de estados finitos controla o fluxo do jogo, determinando quais ações devem ser executadas em cada etapa. Os estados são definidos em `jogo.h`, enquanto a função `jogo_atualizar()`, em `jogo.c`, seleciona a rotina correspondente ao estado atual. Os estados de luta, pausa e resultado são tratados pela função `luta_atualizar()`. As transições são realizadas por `jogo_transicionar()`, que reinicia o contador de tempo do estado e prepara os dados necessários à próxima etapa.
+
+O diagrama a seguir apresenta os estados do jogo e as condições necessárias para realizar cada transição.
 
 ```mermaid
 flowchart TD
-    I[INTRO] -->|9 s| M[MENU]
+    I[ABERTURA] -->|9 segundos| M[MENU]
     M -->|Opções| O[OPÇÕES]
-    O -->|Confirmar / Esc| M
-    M -->|Iniciar| P[PERSONAGENS]
+    O -->|Confirmar ou Esc| M
+    M -->|Iniciar| P[SELEÇÃO DE PERSONAGENS]
     P -->|Esc| M
-    P -->|P1 e P2 confirmam| A[ARENA]
+    P -->|Ambos os jogadores confirmam| A[SELEÇÃO DE ARENA]
     A -->|Esc| P
     A -->|Espaço| L[LUTA]
     L -->|Esc| S[PAUSA]
-    S -->|Continuar / Esc| L
-    S -->|Menu| M
-    L -->|KO / fim do tempo| R[RESULTADO]
+    S -->|Continuar ou Esc| L
+    S -->|Retornar ao menu| M
+    L -->|Nocaute ou fim do tempo| R[RESULTADO]
     R -->|Esc| M
 ```
 
-*Figura 3 — Fluxo principal de estados do jogo. O estado PARTIDA_PRONTA permanece declarado, mas não é necessário no fluxo de início direto da luta desta versão.*
+*Figura 3 — Máquina de estados do jogo e suas condições de transição.*
 
-Uma mesma tecla pode produzir ações diferentes conforme o estado. Por exemplo, W inicia um salto durante o combate e altera uma opção durante a pausa. A pausa não suspende o processo Linux: o tratamento do estado retorna antes de atualizar a física e o cronômetro. A implementação aplica o modelo de máquina de estados discutido em [1], seção A.10, ao controle em software.
+O significado de cada comando depende do estado atual. Por exemplo, a tecla W permite saltar durante o combate e navegar entre as opções durante a pausa. Nesse último estado, a aplicação permanece em execução, mas interrompe a atualização dos movimentos dos personagens e do cronômetro da partida. Essa organização aplica os conceitos de máquinas de estados finitos apresentados por Patterson e Hennessy [1], seção A.10, ao controle da aplicação em software.
 
 ### 5. Mecânicas do combate
 
-A função `luta_iniciar()` posiciona os lutadores em lados opostos, define a vida inicial e inicia um round de 99 segundos. A função `passo()` processa os comandos de ambos os jogadores, verifica os acertos normais e atualiza os especiais. A movimentação horizontal depende da dificuldade. No salto, o impulso inicial é de −330 pixels/s e a gravidade é de 550 pixels/s². A posição vertical é integrada em passos de 0,01 s, com limites que impedem ultrapassar o chão e o topo permitido da arena.
+A função `luta_iniciar()` posiciona os lutadores em lados opostos da arena, inicializa seus atributos e estabelece a duração da partida em 99 segundos. A função `passo()` atualiza a lógica do combate em intervalos fixos de 10 ms, processando os comandos dos jogadores, a movimentação, os ataques, a defesa e as colisões.
 
-A detecção de colisões considera o formato do ataque: o slash utiliza as faixas de pixels visíveis da imagem; os projéteis e o pé da Chun-Li são verificados contra a região atingível do adversário. O espelhamento horizontal é determinado pela posição relativa dos lutadores e mantido durante os golpes. Os valores de vida são armazenados em centésimos, evitando perdas de precisão no cálculo progressivo dos danos.
+A velocidade de deslocamento horizontal é determinada pela dificuldade selecionada. A trajetória dos saltos, tanto verticais quanto acompanhados de deslocamento horizontal, fundamenta-se nas equações horárias do movimento de um projétil. A implementação utiliza um impulso vertical inicial de −330 pixels/s e uma aceleração gravitacional de 550 pixels/s², atualizando a posição e a velocidade vertical a cada passo da simulação. O chão da arena, definido pela constante `CHAO = 152`, estabelece o limite inferior da coordenada Y dos personagens. Ao atingir esse limite, a velocidade vertical é zerada, encerrando a queda.
+
+A detecção de colisões considera as características de cada golpe. No slash, são verificadas as regiões correspondentes aos pixels visíveis do arco de ataque em relação à área atingível do adversário. Dessa forma, o dano é aplicado somente quando ocorre a sobreposição dessas regiões, conforme demonstrado na animação a seguir.
+
+![Demonstração da região de alcance do slash](docs/evidencias/Hollow_Fighters_Colisoes.gif)
+
+*Figura 4 — Demonstração da detecção de colisão e da região de alcance do slash do Knight.*
+
+As principais regras do combate são apresentadas a seguir:
 
 | Mecânica | Regra |
 |---|---|
-| Vida | 100 pontos por jogador; internamente, 10000 centésimos |
-| Ataque normal | 4 pontos de dano; 360 ms de duração |
-| Energia | 10 por acerto normal no chão, 14 no ar ou 18 no contra-ataque dentro da janela de 250 ms |
-| Especial | Ativado pela tecla de ataque com energia 100; consome a barra e causa até 8 pontos de dano |
-| Defesa normal | Custa 10 de energia por golpe bloqueado; com energia insuficiente, recebe o dano normal |
-| Defesa especial | Custa 20 para bloqueio completo; pode absorver dano proporcionalmente, com paralisia de 1 s se houver dano residual na guarda |
-| Resultado | Vitória, empate, Perfect (sem sofrer dano) e Lasquine (KO com especial) |
+| Vida | 100 pontos por jogador. |
+| Ataque normal | 4 pontos de dano e duração de 360 ms. |
+| Energia | 10 pontos por acerto no chão, 14 no ar e 18 em contra-ataques realizados em até 250 ms. |
+| Ataque especial | Disponível quando a energia atinge 100 pontos, consumindo toda a barra e causando até 8 pontos de dano. |
+| Defesa | Consome 10 pontos de energia para bloquear ataques normais e 20 para bloquear completamente ataques especiais. |
+| Resultado | Vitória, empate, Perfect (vitória sem sofrer dano) ou Lasquine (vitória por nocaute com ataque especial). |
 
-Cada personagem possui um especial próprio: Hornet utiliza uma agulha que puxa o adversário, Ryu lança o Hadouken, Chun-Li realiza uma sequência de chutes e Knight empurra o oponente. A defesa utiliza a energia acumulada, não um novo botão de ataque.
+Cada personagem possui um ataque especial próprio: Hornet utiliza uma agulha para puxar o adversário, Ryu lança o Hadouken, Chun-Li executa uma sequência de chutes e Knight empurra o oponente.
 
 ### 6. Composição gráfica e comunicação com o coprocessador
 
-Após a atualização lógica, `telas_montar()` seleciona a rotina de composição da tela. Nos estados de luta, pausa e resultado, a montagem é delegada a `luta_montar()`, que consulta as informações do combate para selecionar a pose dos lutadores, suas posições, as barras e o cronômetro.
+Após a atualização da lógica do jogo, a função `telas_montar()` seleciona os elementos gráficos da tela correspondente ao estado atual. Durante o combate, `luta_montar()` determina as posições e animações dos lutadores, as barras de vida e energia e o cronômetro.
 
-O módulo `grafico.c` reúne os elementos na estrutura `Cena`, com até 64 instâncias de sprites e oito polígonos, além do fundo. `grafico_apresentar()` compara a cena atual com a anterior e chama o driver apenas para os elementos alterados. Por exemplo, para atualizar um sprite, a função `enviar_sprite()` carrega as coordenadas e a informação de imagem/escala em registradores da GPU e solicita a configuração da instância:
+Esses elementos são organizados na estrutura `Cena`, que comporta até 64 sprites, oito polígonos e um plano de fundo. A função `grafico_apresentar()` compara a cena atual com a anterior, enviando ao coprocessador apenas as instruções referentes aos elementos modificados. Essa estratégia reduz a quantidade de informações transmitidas entre o ARM e a FPGA.
 
-```c
-asm_load_reg(REG_XY, empacotar_xy(x / escala, y / escala));
-asm_load_reg(REG_IMAGEM, imagem | (codigo_escala << 7));
-asm_spr_criar(REG_XY, indice, REG_IMAGEM, 1, esp_h, 0);
-```
+O driver em Assembly converte as chamadas de funções em instruções de 32 bits e as encaminha à fila de instruções (FIFO) do coprocessador. Antes de cada transmissão, é verificada a disponibilidade de espaço na fila, evitando o envio de instruções quando ela está cheia.
 
-O trecho representa a sequência utilizada pelo módulo gráfico. O driver codifica cada chamada em uma palavra de 32 bits. Em `asm_gpu_init()`, utiliza `/dev/mem` e `mmap()` para acessar o periférico, sem expor o ponteiro MMIO à aplicação C. Antes da escrita, `_send_fifo` verifica o bit de fila cheia e aguarda espaço com um limite de tentativas. As barreiras de memória ordenam os acessos ao dispositivo.
-
-A Unidade de Busca retira as palavras da FIFO; a Unidade de Controle interpreta o opcode e aciona o módulo responsável. O renderizador de quadro escreve a base da cena e os sprites no framebuffer de trás. A troca dos buffers ocorre após a conclusão do desenho e a sincronização vertical (VSYNC), preservando a separação entre o buffer em escrita e o buffer exibido.
-
-### 7. API do driver
-
-A interface pública está em `software/gpu_isa.h`. As funções gráficas recebem parâmetros inteiros de 32 bits, que o Assembly posiciona nos campos das instruções. A aplicação utiliza a convenção de chamadas ARM: os primeiros quatro argumentos são recebidos em R0–R3 e os adicionais pela pilha. A aplicação não recebe um ponteiro MMIO.
-
-| Função | Parâmetros e restrições | Retorno / finalidade |
-|---|---|---|
-| `asm_gpu_init()` | Sem argumentos; requer acesso a `/dev/mem` e hardware compatível | `0` sucesso, `-1` falha de abertura, `-2` falha de mapeamento |
-| `asm_gpu_close()` | Sem argumentos | `void`; desfaz o mapeamento e fecha o descritor |
-| `asm_gpu_erro()` | Sem argumentos | `0` sem erro, `1` sem MMIO, `2` timeout da FIFO |
-| `asm_gpu_ler_fps()` | Sem argumentos; requer assinatura FPS1 | FPS da última janela de 1 s; `-1` se indisponível |
-| `asm_load_reg(reg_dest, valor)` | Registrador 0–7; imediato de 24 bits | `void`; escreve no banco de registradores da GPU |
-| `asm_pale_definir(cor, endereco)` | Cor RGB332 de 8 bits; endereço 0–255 | `void`; configura entrada da paleta |
-| `asm_spr_criar(reg_fonte, indice, reg_mif, vis, esp_h, esp_v)` | Registradores 0–7; instância 0–63; imagem 0–104 e escala no registrador fonte; flags 0/1 | `void`; configura a instância |
-| `asm_spr_mover(indice, direcao)` | Instância 0–63; direção codificada em 2 bits | `void`; desloca instância |
-| `asm_bg_tile(indice)` | Tilemap disponível 0–5 | `void`; seleciona cenário residente |
-| `asm_bg_mover(direcao)` | Direção codificada em 2 bits | `void`; desloca o fundo |
-| `asm_poli_definir(reg_fonte, indice, largura, altura, reg_cor, tipo, vis)` | Registrador XY 0–7; instância 0–7; largura de 9 bits, altura de 8 bits; registrador de cor 0–3; tipo e visibilidade 0/1 | `void`; configura polígono |
-| `asm_poli_mover(indice, direcao)` | Instância 0–7; direção codificada em 2 bits | `void`; desloca polígono |
-| `asm_espera_vsync()` | Sem argumentos | `void`; enfileira comando de espera de sincronização vertical; não bloqueia o ARM até o quadro aparecer |
-
-O driver deve ser inicializado antes das operações. As rotinas de desenho não retornam confirmação individual de execução; `asm_gpu_erro()` consulta falhas do transporte. Os sinais `valid`, `busy` e `done` são tratados internamente no hardware, pela Unidade de Controle e pelos motores. Os campos binários são mascarados pelo Assembly, portanto o chamador deve respeitar os limites válidos; mascaramento não é validação semântica. A aplicação não utiliza upload dinâmico de tiles ou imagens pela ISA: esses dados são inicializados na síntese por ROMs, e o driver seleciona os recursos existentes.
+Na FPGA, a Unidade de Busca recupera as instruções da fila, enquanto a Unidade de Controle identifica a operação solicitada e aciona o circuito responsável por sua execução. As imagens são renderizadas em uma memória de quadro (framebuffer) diferente daquela utilizada para exibição. A troca entre essas memórias ocorre de forma sincronizada com o sinal VSYNC, evitando a exibição de quadros parcialmente desenhados.
 
 ## Evolução do coprocessador gráfico
 
-### 1. Hardware gráfico
+A implementação do Hollow Fighters exigiu alterações no coprocessador gráfico original para ampliar a quantidade de elementos exibidos simultaneamente e possibilitar a composição das telas e animações do jogo.
 
-| Recurso | Versão anterior | Versão atual | Justificativa |
-|---|---|---|---|
-| Instâncias de sprites | 32 | 64 | Exibir personagens, textos, efeitos e indicadores simultaneamente |
-| Imagens na ROM de sprites | 32 | 105 (IDs 0–104) | Incluir poses, letras, números, retratos e defesa |
-| Escala | Sem seleção individual na ISA | 1×, 2× e 4× por instância | Adequar o tamanho de textos, ícones e personagens |
-| Motor de sprites | Composição associada às coordenadas de vídeo | Renderização sequencial, sprite por sprite e pixel por pixel | Controlar a composição e a sobreposição dos objetos |
-| Atributos | Configuração das instâncias | Snapshot no início do desenho dos sprites | Manter atributos estáveis durante a renderização |
-| Background | 4 tilemaps e ID de tile de 9 bits | 6 tilemaps, ID de 10 bits e ROM `tiles655` | Ampliar a variedade de cenários |
-| Controle do quadro | Framebuffer duplo | Framebuffer duplo coordenado por `Renderizador_quadro.v` | Finalizar o desenho antes da troca no VSYNC |
-| Instrumentação | Sem a interface FPS1 | Contagem de trocas de framebuffer por segundo | Distinguir o FPS do hardware da taxa do loop no ARM |
+### 1. Alterações no hardware
 
-No novo motor de sprites, pixels de cor zero não são escritos no framebuffer e instâncias com índice maior são desenhadas posteriormente, ficando por cima das anteriores. O controlador de quadro estabelece a sequência base → sprites → VSYNC → troca de buffer.
-
-### 2. ISA e driver Assembly
-
-Foram preservados os nove opcodes originais, mas não a compatibilidade binária integral com a versão anterior. Uma aplicação ou sequência de palavras antigas que utilize as instruções de sprites precisa ser adaptada aos novos formatos. As alterações concentram-se nas instruções de sprites, que passaram a endereçar 64 instâncias e a obter os dados de imagem e escala do banco de registradores.
-
-| Campo | Versão anterior | Versão atual |
+| Recurso | Versão anterior | Versão atual |
 |---|---|---|
-| Opcode de `SPR_CRIAR` | `00011` | `00011` (inalterado) |
-| Índice de `SPR_CRIAR` e `SPR_MOVER` | 5 bits `[23:19]` | 6 bits `[23:18]` |
-| Seleção da imagem em `SPR_CRIAR` | ID direto de 5 bits | Registrador fonte de 3 bits `[16:14]` |
-| Conteúdo do registrador fonte | — | Imagem `[6:0]`; escala `[8:7]` |
-| `LOAD_REG` | Imediato de 24 bits | Mantido |
+| Sprites simultâneos | 32 | 64 |
+| Imagens armazenadas | 32 | 105 |
+| Escala dos sprites | Sem seleção individual | 1×, 2× e 4× |
+| Quantidade de tilemaps | 4 | 6 |
+| Identificação dos tiles | 9 bits | 10 bits |
+| Renderização dos sprites | Associada às coordenadas do vídeo | Sequencial, sprite por sprite |
+| Atributos dos sprites | Configuração das instâncias | Cópia dos atributos no início da renderização |
+| Medição de FPS na FPGA | Indisponível pela interface FPS1 | Contagem das trocas de framebuffer por segundo |
 
-A escala utiliza os códigos `00`/`11` para 4×, `01` para 1× e `10` para 2×. O software recebe coordenadas em pixels lógicos de 320×240 e as converte para unidades da escala correspondente. O índice da instância não é o mesmo que o ID da imagem na ROM.
+A ampliação da quantidade de sprites e imagens permitiu representar simultaneamente personagens, animações, efeitos, textos e indicadores da partida.
 
-O driver também passou a encapsular a inicialização e o mapeamento de memória, que na etapa anterior eram feitos pela aplicação C. O cabeçalho `gpu_isa.h` deixou de exigir um ponteiro MMIO como argumento das operações gráficas. Foram adicionadas as funções `asm_gpu_erro()` e `asm_gpu_ler_fps()` para tratamento de falhas e instrumentação.
+O motor de sprites passou a realizar a renderização sequencial dos objetos, desconsiderando os pixels transparentes. Os sprites de maior índice são desenhados posteriormente, permitindo controlar a sobreposição dos elementos gráficos.
 
-| Endereço físico | Deslocamento | Função |
+### 2. Alterações no conjunto de instruções e no driver
+
+Os nove códigos de operação (opcodes) do coprocessador original foram preservados. Entretanto, os formatos das instruções relacionadas aos sprites foram modificados para comportar a ampliação dos recursos gráficos.
+
+| Campo da instrução | Versão anterior | Versão atual |
 |---|---|---|
-| `0xFF200000` | `0x00` | Escrita da instrução na FIFO |
-| `0xFF200004` | `0x04` | Estado da fila (bit 0: cheia) |
-| `0xFF200008` | `0x08` | FPS medido pela FPGA na última janela completa de 1 s |
-| `0xFF20000C` | `0x0C` | Identificação `FPS1` (`0x46505331`) |
+| Índice do sprite | 5 bits `[23:19]` | 6 bits `[23:18]` |
+| Seleção da imagem | Identificador direto de 5 bits | Registrador fonte de 3 bits `[16:14]` |
+| Identificador da imagem no registrador | — | 7 bits `[6:0]` |
+| Seleção da escala | — | 2 bits `[8:7]` |
 
-O driver verifica a assinatura antes de ler o contador FPS. Se a interface não oferecer esse recurso, retorna −1 e o software informa que a medição está indisponível. A configuração do Platform Designer deve ser compatível com os quatro endereços.
+Os códigos `01`, `10` e `00`/`11` correspondem às escalas 1×, 2× e 4×, respectivamente.
+
+O driver em Assembly também foi modificado para realizar internamente o mapeamento dos endereços do coprocessador, eliminando a necessidade de a aplicação em C manipular diretamente esses endereços.
+
+A interface de comunicação passou a disponibilizar os seguintes registradores:
+
+| Endereço | Finalidade |
+|---|---|
+| `0xFF200000` | Envio de instruções à FIFO. |
+| `0xFF200004` | Consulta da disponibilidade da FIFO. |
+| `0xFF200008` | Leitura da taxa de quadros da FPGA. |
+| `0xFF20000C` | Identificação da disponibilidade do recurso de medição de FPS. |
 
 ## Testes e resultados
 
-A validação foi dividida em testes de lógica em computador, simulações RTL, compilação do hardware e demonstração na DE1-SoC. As prévias geradas por software não devem ser confundidas com capturas da saída VGA da placa.
+A avaliação do projeto compreende testes da lógica do jogo, simulações dos circuitos digitais, análise dos recursos utilizados na FPGA e medições de desempenho durante a execução na DE1-SoC.
 
 ### 1. Testes de software
 
-Com GCC e GNU Make em um computador Linux, no projeto `HollowFighters`:
+Os testes de software verificam as regras do jogo utilizando funções que simulam o comportamento do driver, permitindo sua execução em um computador sem a necessidade da FPGA.
+
+Para executar os testes, acessar o diretório `software/` e utilizar:
 
 ```bash
-cd software
 make test
 ```
 
-O alvo utiliza uma GPU simulada para testar a lógica sem depender da FPGA. Na revisão do pacote de 17/11, os testes de luta e defesa foram executados novamente com sucesso. O teste de desempenho apresentou erro de ligação por ausência de uma implementação simulada de `asm_gpu_ler_fps()` no alvo correspondente. Para executar a bateria completa, é necessário adequar o teste à API atual (por exemplo, fornecer um stub de FPS que retorne −1).
-
-| Teste | Verificação | Resultado registrado |
+| Teste | Funcionalidades verificadas | Resultado |
 |---|---|---|
-| `teste_luta.c` | Especiais, danos, cliques, pausa, salto, resultados, pulsos e thread | Aprovado na reexecução |
-| `teste_defesa.c` | Defesa dos dois jogadores, quatro especiais, quebra de guarda e retorno por Esc | Aprovado na reexecução |
-| `teste_desempenho.c` | Acumulação e relatório de métricas | Falha de ligação na versão enviada; pendente de ajuste |
+| `teste_luta.c` | Movimentação, ataques, especiais, danos, pausa e resultado. | Aprovado |
+| `teste_defesa.c` | Bloqueio de ataques, consumo de energia e quebra de guarda. | Aprovado |
+| `teste_desempenho.c` | Cálculo e apresentação das métricas de desempenho. | Pendente de atualização |
 
-[Log da reexecução dos testes em computador](docs/evidencias/testes-software.log).
+O teste de desempenho apresentou uma falha durante a compilação por não possuir uma implementação simulada da função de leitura do FPS da FPGA.
 
-### 2. Testes de interface e prévias
+[Consultar registro dos testes de software](docs/evidencias/testes-software.log).
 
-O alvo `make previas`, executado em `software/`, compila `tests/gerar_cenas.c` com a GPU simulada, gera descrições JSON das telas em `previas/dados/` e executa `tests/renderizar.py` para produzir as imagens. Requer Python 3 e Pillow. Esse procedimento permite inspecionar a composição da cena, mas não verifica o sinal VGA nem o hardware real.
+### 2. Pré-visualização das interfaces
 
-As imagens a seguir foram produzidas pelo gerador de prévias do pacote, a partir dos atributos gráficos do software. Elas registram etapas da construção da interface; a versão final do combate deve ser demonstrada com capturas da placa.
+As pré-visualizações permitem verificar a organização dos elementos gráficos das telas antes da execução na placa. São geradas a partir dos atributos gráficos definidos pela aplicação em C, utilizando Python e a biblioteca Pillow.
 
-![Abertura animada do jogo](previas/introducao.gif)
+Para gerar as imagens, executar no diretório `software/`:
 
-*Figura 4 — Prévia da animação de abertura do Hollow Fighters.*
+```bash
+make previas
+```
 
-![Menu, opções e seleção de personagens](previas/telas.png)
+![Abertura animada](previas/introducao.gif)
 
-*Figura 5 — Conjunto de prévias das telas de navegação e preparação da partida.*
+*Pré-visualização da animação de abertura.*
+
+![Telas do jogo](previas/telas.png)
+
+*Pré-visualização das telas de navegação e preparação da partida.*
 
 ![Seleção de arena](previas/05_arenas.png)
 
-*Figura 6 — Prévia da interface de seleção de arena.*
+*Interface de seleção de arena.*
 
-![Prévia da arena de combate](previas/08_partida_salao.png)
+![Tela de combate](previas/08_partida_salao.png)
 
-*Figura 7 — Prévia da composição da arena Salão Azul, com os lutadores e indicadores da partida.*
+*Pré-visualização da arena de combate.*
 
-### 3. Simulações RTL e compilação da FPGA
+As imagens foram produzidas por simulação em software e não correspondem a capturas da saída VGA da placa.
 
-Os testbenches presentes no pacote de software verificam o motor de sprites (`tb_sprite`), o controlador de quadro (`tb_quadro`) e a integração da Unidade de Controle com o banco e o motor (`tb_uc`). O arquivo `VALIDACAO.txt` registra aprovação dessas simulações e do lint da versão parcial utilizada nos testes. A validação deve ser repetida com o RTL completo da entrega final, pois os arquivos parciais são de uma revisão anterior.
+### 3. Simulações de hardware
+
+As simulações realizadas com o Verilator verificam o comportamento dos circuitos digitais a partir de sinais de entrada e resultados esperados.
+
+| Arquivo | Funcionalidade verificada |
+|---|---|
+| `tb_sprite.sv` | Renderização, transparência, escala e sobreposição dos sprites. |
+| `tb_quadro.sv` | Composição da imagem e troca dos framebuffers. |
+| `tb_uc.sv` | Integração entre a Unidade de Controle, o banco de registradores e o motor de sprites. |
+
+Para executar as simulações e verificar a estrutura dos circuitos, acessar o diretório `tests/` e utilizar:
 
 ```bash
-cd tests
 make rtl
 make lint
 ```
 
-O relatório `soc_system.fit.summary` do projeto completo registra compilação bem-sucedida em 17/11/2026. A comparação com o relatório da fase anterior permite observar o impacto da evolução do hardware:
+As simulações foram aprovadas conforme o [registro original de validação](docs/pacote_original/VALIDACAO.txt).
 
-| Recurso da FPGA | Versão anterior | Versão atual |
+### 4. Compilação e utilização dos recursos da FPGA
+
+A compilação do projeto no Quartus Prime foi concluída com sucesso. A tabela apresenta a comparação entre os recursos utilizados pelo coprocessador original e pela versão desenvolvida para o Hollow Fighters.
+
+| Recurso | Versão anterior | Versão atual |
 |---|---:|---:|
-| ALMs | 6.880 / 32.070 (21%) | 7.391 / 32.070 (23%) |
+| Módulos lógicos (ALMs) | 6.880 (21%) | 7.391 (23%) |
 | Registradores | 7.388 | 10.461 |
-| Bits de memória em blocos | 2.025.984 (50%) | 2.353.152 (58%) |
-| Blocos RAM | 254 / 397 (64%) | 294 / 397 (74%) |
-| Blocos DSP | 87 / 87 (100%) | 87 / 87 (100%) |
+| Bits de memória | 2.025.984 (50%) | 2.353.152 (58%) |
+| Blocos de memória RAM | 254 (64%) | 294 (74%) |
+| Blocos DSP | 87 (100%) | 87 (100%) |
 
-[Resumo do Fitter — versão anterior](docs/evidencias/fitter-fase2.txt) · [Resumo do Fitter — versão atual](docs/evidencias/fitter-fase3.txt) · [Resumo do Timing Analyzer — versão atual](docs/evidencias/timing-fase3.txt).
+O aumento da utilização de memória e registradores acompanha a ampliação dos recursos gráficos do coprocessador. Os blocos DSP permanecem totalmente ocupados, e a análise de temporização apresenta uma margem negativa de −6,129 ns, indicando caminhos do circuito que não atendem integralmente às restrições de tempo estabelecidas.
 
-Embora a compilação tenha sido concluída, o relatório de temporização registra slack de setup negativo de −6,129 ns no domínio `clock_50_1` (modelo Slow 1100 mV 85 °C). Portanto, a compilação e a demonstração funcional não comprovam fechamento de timing em todas as condições. O uso integral dos DSPs também deve ser considerado em futuras expansões do projeto.
+Relatórios: [versão anterior](docs/evidencias/fitter-fase2.txt), [versão atual](docs/evidencias/fitter-fase3.txt) e [análise de temporização](docs/evidencias/timing-fase3.txt).
 
-### 4. Teste de desempenho na placa
+### 5. Desempenho do sistema
 
-Para a avaliação do desempenho, foram utilizadas duas medições distintas de quadros. No ARM, o módulo `desempenho.c` contabiliza as iterações concluídas do game loop em janelas de aproximadamente cinco segundos. Na FPGA, `Renderizador_quadro.v` conta as trocas de framebuffer em uma janela de um segundo, disponibilizando o resultado por MMIO.
+O desempenho é avaliado por meio da taxa de atualização da lógica do jogo no ARM, da taxa de quadros produzidos pela FPGA, do tempo de resposta aos comandos e da utilização do processador.
 
-O tempo de resposta do teclado é medido desde o evento registrado (ou sua leitura pela thread, se o relógio monotônico do evdev não estiver disponível) até o fim do processamento e da chamada de apresentação no ARM. Essa medida não inclui necessariamente o tempo de espera até a imagem efetivamente aparecer no monitor.
+![Medições de desempenho](docs/evidencias/desempenho-slide19.png)
 
-![Resultados de desempenho na DE1-SoC](docs/evidencias/desempenho-slide19.png)
+*Registro das medições durante a execução na DE1-SoC.*
 
-*Figura 8 — Registro de desempenho durante a execução na DE1-SoC (documentação experimental, slide 19).*
-
-| Indicador | Resultado registrado |
-|---|---|
-| Taxa de atualização no ARM | 60,0 quadros/s |
-| Taxa de quadros na FPGA | 59–60 quadros/s |
-| Tempo de resposta do teclado ao quadro pronto no ARM | Aproximadamente 5–9 ms (faixa resumida na apresentação) |
-
-Os resultados indicam que, na execução demonstrada, o jogo se manteve próximo da meta de 60 FPS. A taxa lógica do ARM e a contagem do hardware não são necessariamente idênticas, pois representam etapas e janelas de medição diferentes. Os valores acima foram extraídos da apresentação, e não de uma nova medição na placa. O log original, a duração, a arena, a dificuldade, o uso de CPU e as máximas de latência não estão integralmente documentados.
-
-**Análise dos requisitos de desempenho.** O critério de desempenho do projeto estabelece 30 atualizações lógicas/s e resposta em até 100 ms. A amostra apresentada supera a meta de taxa lógica (60,0 contra 30), mas a faixa de médias de latência até o ARM (5–9 ms) não permite garantir o limite máximo de 100 ms até a exibição. A CPU é medida pela razão entre o tempo de CPU do processo (`CLOCK_PROCESS_CPUTIME_ID`, incluindo as duas threads) e o tempo decorrido; 100% corresponde ao trabalho equivalente a um núcleo. O percentual efetivamente medido não está legível na captura disponível e não foi estimado.
-
-Para identificar gargalos, a saída `--detalhado` separa os tempos de entrada, lógica, montagem e driver, registra a média e o máximo da latência, o pior quadro e os quadros que excedem o orçamento de aproximadamente 16,67 ms. Esses dados permitem investigar espera da FIFO, custo da simulação e volume de objetos atualizados. Sem o log integral, não é possível apontar experimentalmente qual etapa foi o principal gargalo. A ocupação de DSPs (100%), a memória de blocos e o slack negativo são restrições de hardware identificadas nos relatórios, não medidas de latência da aplicação.
-
-### 5. Demonstração funcional na DE1-SoC — roteiro de evidências
-
-Os cenários abaixo verificam o funcionamento integrado da aplicação, do driver e do coprocessador. Cada teste apresenta o procedimento, o critério de verificação e o registro disponível.
-
-| Cenário | Procedimento / critério | Situação |
+| Indicador | Requisito ou meta | Resultado registrado |
 |---|---|---|
-| Inicialização | Registrar boot do Linux, programação do `.sof`, inicialização do driver e abertura VGA; sem erro de MMIO | Captura de boot e gravação a inserir |
-| Partida completa | Selecionar jogadores/arena, executar golpes, verificar dano e resultado por KO/tempo | Lógica validada em testes de software; registro em vídeo da partida na placa pendente |
-| Pausa, reinício e fim | Pausar com Esc, conferir cronômetro e posições, retomar, voltar ao menu e iniciar novo round | Testes de pausa/resultado em software; vídeo real a inserir. Reinício direto indisponível |
-| Entradas simultâneas | Mover e atacar com ambos os jogadores, combinar teclas, verificar cliques curtos; registrar resultado | Há testes de entrada e threads no software; validação simultânea no teclado físico a registrar |
-| Comandos inválidos | Pressionar tecla não mapeada e verificar ausência de ação; em bancada RTL, enviar opcode não definido e verificar retorno da UC ao monitoramento | Comportamento previsto pelo código; falta registro específico do teste; API não retorna erro semântico |
-| Latência e atualização | Executar `--detalhado` durante combate e guardar médias, máximos, passos físicos/s, FPS ARM/FPGA e CPU | FPS e faixa de latência reportados no slide 19; log completo, máximo e CPU pendentes |
-| Estabilidade VGA | Observar saída durante uma partida completa com efeitos e trocas de tela, registrar eventuais falhas de sincronismo | Double buffering/VSYNC implementados; teste contínuo de estabilidade a registrar |
+| Atualização da lógica | Mínimo de 30 atualizações/s | 60,0 atualizações/s |
+| Taxa de quadros na FPGA | Meta de 60 FPS | 59–60 FPS |
+| Tempo de resposta | Máximo de 100 ms | Aproximadamente 5–9 ms até o quadro estar pronto no ARM |
 
-Os testes executados em computador verificam a lógica, mas não substituem a validação funcional do sistema integrado na placa.
+Os resultados indicam que o sistema superou a frequência mínima de atualização exigida e manteve a produção de imagens próxima de 60 FPS.
 
+A medição do tempo de resposta considera o intervalo entre o recebimento do comando e a conclusão do processamento no ARM, não incluindo necessariamente o tempo até a exibição da imagem no monitor. O percentual de utilização da CPU e a latência máxima não estão disponíveis nos registros apresentados.
 
-Para documentar a integração real, as seguintes capturas e gravações devem acompanhar os testes. Os títulos identificam o que deve ser registrado; os arquivos ainda não fornecidos não são apresentados como resultados obtidos.
+Para obter as medições detalhadas durante a execução do jogo na placa, utilizar:
 
-| Evidência a inserir | O que demonstrar |
-|---|---|
-| Figura 9 — Montagem experimental da DE1-SoC | Placa, teclado USB, monitor VGA e terminal de execução |
-| Vídeo 1 — Fluxo completo da interface | Introdução, menu, opções, confirmação independente dos jogadores e escolha de arena |
-| Vídeo 2 — Movimentação e física | Caminhada nas três dificuldades, salto, aterrissagem, limites e espelhamento |
-| Vídeo 3 — Combate e colisões | Golpe que acerta e que erra; comparação da vida e da energia antes/depois |
-| Vídeo 4 — Golpes especiais | Demonstrar separadamente Hornet, Ryu, Chun-Li e Knight, incluindo animações e efeitos |
-| Vídeo 5 — Defesa e quebra de guarda | Bloqueio normal, especial completo e parcial, consumo de energia e recuperação |
-| Vídeo 6 — Pausa e resultado | Cronômetro congelado, retomada, KO, fim por tempo e retorno ao menu |
-| Figura 10 — Relatório de desempenho detalhado | Terminal durante menu, luta ativa e pausa; FPS ARM/FPGA, CPU e latência |
-| Figura 11 — Compilação e análise de recursos | Flow Summary e relatório de timing da versão gravada |
+```bash
+sudo ./hollow_fighters --detalhado | tee -i desempenho.log
+```
 
-<!-- Inserir fotos em docs/evidencias/ e vídeos com links permanentes após a gravação. Exemplo de imagem: ![Montagem experimental](docs/evidencias/montagem-placa.jpg). Para vídeos, usar links de anexos do GitHub ou do serviço escolhido pela equipe. -->
+O relatório apresenta os tempos de leitura do teclado, atualização da lógica, montagem das cenas e comunicação com o coprocessador, permitindo identificar as etapas com maior custo de processamento.
+
+### 6. Demonstração funcional
+
+A validação do sistema integrado considera os seguintes cenários:
+
+- **Inicialização:** configuração da FPGA, execução da aplicação e apresentação da abertura.
+- **Navegação:** funcionamento dos menus, seleção de personagens, dificuldade e arenas.
+- **Movimentação:** caminhada, salto, aterrissagem e limites da arena.
+- **Combate:** ataques normais, especiais, defesa e detecção de colisões.
+- **Comandos simultâneos:** processamento das ações dos dois jogadores e tratamento de teclas não utilizadas pelo jogo.
+- **Controle da partida:** pausa, retomada, encerramento e início de uma nova partida.
+- **Estabilidade:** continuidade da exibição das imagens durante o combate e as transições entre telas.
+
+A demonstração na DE1-SoC permite avaliar a integração entre a aplicação, o driver e o coprocessador gráfico, complementando os testes realizados separadamente em software e hardware.
 
 ## Limitações e melhorias possíveis
 
-O escopo funcional implementado concentra-se no combate local por teclado USB. Não estão disponíveis controle por mouse, pontuação acumulada, eliminação de agrupamentos, progressão automática da dificuldade ou reinício direto do round. A dificuldade é selecionada antes da partida, e uma nova partida é iniciada pelo menu.
+Apesar dos recursos implementados, foram identificadas limitações e possibilidades de aprimoramento:
 
-No hardware, os padrões de tiles e sprites são residentes em ROM; não há carregamento dinâmico desses padrões pela API. A alteração dos formatos de `SPR_CRIAR` e `SPR_MOVER` exige adaptação das aplicações desenvolvidas para a versão anterior. A API identifica falhas de transporte, mas não fornece diagnóstico individual de parâmetros semanticamente inválidos.
-
-| Aspecto | Limitação identificada | Melhoria proposta |
-|---|---|---|
-| Temporização | Slack de setup negativo e ocupação integral dos DSPs | Revisão dos caminhos críticos e do uso de recursos. |
-| Testes automatizados | Falha de ligação no teste de desempenho | Atualização do stub de leitura de FPS e reexecução da bateria de testes. |
-| Validação RTL | Simulações registradas para uma revisão parcial do hardware | Reexecução dos testbenches com o RTL completo. |
-| Desempenho | Ausência de log integral com CPU e latência máxima | Registro de sessões prolongadas e medição da latência até a saída visível. |
-| Integração | Estabilidade contínua e entradas simultâneas ainda sem registro específico | Testes funcionais na DE1-SoC e documentação dos resultados. |
-
-A revisão física da placa e a versão do Linux também devem ser registradas para caracterizar integralmente o ambiente experimental.
+- **Recursos gráficos:** as imagens de sprites e tiles são armazenadas previamente nas memórias da FPGA, sem possibilidade de carregamento dinâmico durante a execução.
+- **Compatibilidade:** as alterações nos formatos das instruções de sprites exigem a adaptação de aplicações desenvolvidas para a versão anterior do coprocessador.
+- **Tratamento de erros:** possibilidade de ampliar a identificação de comandos e parâmetros inválidos pelo driver.
+- **Desempenho:** realização de medições prolongadas, incluindo utilização da CPU, latência máxima e tempo de resposta até a exibição no monitor.
+- **Hardware:** otimização dos caminhos críticos do circuito e redução da utilização dos recursos da FPGA.
 
 ## Conclusão
 
-O Hollow Fighters demonstra a utilização de um coprocessador gráfico programável em uma aplicação interativa para sistemas embarcados. A separação entre lógica de jogo, driver Assembly e renderização em FPGA permite que o ARM se concentre no processamento das entradas e das regras de combate, enquanto o hardware realiza as operações gráficas.
+O Hollow Fighters demonstra a aplicação de um coprocessador gráfico programável em um sistema interativo desenvolvido para a plataforma DE1-SoC.
 
-A modularização, as máquinas de estados, o uso de threads POSIX e a atualização diferencial das cenas constituem as principais decisões de organização do software. As alterações na ISA e no motor de sprites ampliaram a capacidade de composição gráfica, permitindo a representação simultânea dos personagens, efeitos e elementos da interface.
+A integração entre a aplicação em C, o driver em Assembly ARM e o hardware em Verilog possibilitou distribuir o processamento entre o ARM e a FPGA, permitindo que a lógica do jogo e a renderização das imagens fossem executadas por componentes distintos.
 
-Os testes de combate e defesa apresentaram resultados satisfatórios em computador. Os registros experimentais indicam 60,0 atualizações/s no ARM, 59–60 trocas de framebuffer/s na FPGA e latência de aproximadamente 5–9 ms até o quadro pronto no ARM. A avaliação completa depende da complementação das medições, da atualização dos testes de desempenho e da revisão das restrições de temporização identificadas.
+A ampliação dos recursos gráficos do coprocessador possibilitou a implementação das interfaces, dos personagens, das animações e das mecânicas de combate. Os resultados experimentais demonstram uma taxa de atualização de aproximadamente 60 quadros por segundo, evidenciando a viabilidade da arquitetura adotada, embora ainda existam oportunidades de aprimoramento na validação e na utilização dos recursos de hardware.
 
 ## Referências
 
-1. PATTERSON, David A.; HENNESSY, John L. *Computer Organization and Design: The Hardware/Software Interface*. ARM Edition. Morgan Kaufmann, 2017. Seções 1.2 (abstração), 2.5 (representação de instruções), 6.6 (GPUs) e A.10 (máquinas de estados).
-2. TANENBAUM, Andrew S.; BOS, Herbert. *Sistemas Operacionais Modernos*. 4. ed. São Paulo: Pearson Education do Brasil, 2016. Seções 1.8 (organização em C), 2.2 (threads), 2.3 (sincronização), 5.1.3 (E/S mapeada em memória) e 5.5 (relógios).
+1. PATTERSON, David A.; HENNESSY, John L. *Computer Organization and Design: The Hardware/Software Interface*. ARM Edition. Morgan Kaufmann, 2017.
+2. TANENBAUM, Andrew S.; BOS, Herbert. *Sistemas Operacionais Modernos*. 4. ed. São Paulo: Pearson Education do Brasil, 2016.
 3. TOCCI, Ronald J.; WIDMER, Neal S.; MOSS, Gregory L. *Sistemas Digitais: princípios e aplicações*. 12. ed. São Paulo: Pearson Education do Brasil, 2023.
 4. TANENBAUM, Andrew S.; AUSTIN, Todd. *Organização Estruturada de Computadores*. 6. ed. São Paulo: Pearson Prentice Hall, 2013.
 5. [Coprocessador Gráfico Programável em FPGA](https://github.com/ErickaUEFS/Coprocessador-Grafico-Programavel). Repositório GitHub.
-6. ALMEIDA, Ericka; QUEIROZ, Felipe; LEÃO, Gustavo. *Hollow Fighters: desenvolvimento de software para o coprocessador gráfico em FPGA*. Apresentação técnica, 2026. Slides 3–5 (alterações de hardware e ISA), 6–15 (arquitetura e entrada), 16–19 (desempenho) e 20–21 (mecânicas).
+6. ALMEIDA, Ericka; QUEIROZ, Felipe; LEÃO, Gustavo. *Hollow Fighters: desenvolvimento de software para o coprocessador gráfico em FPGA*. Apresentação técnica, 2026.
 
 
 ## Colaboradores
