@@ -295,7 +295,7 @@ As principais regras do combate são apresentadas a seguir:
 | Energia | 10 pontos por acerto no chão, 14 no ar e 18 em contra-ataques realizados em até 250 ms. |
 | Ataque especial | Disponível quando a energia atinge 100 pontos, consumindo toda a barra e causando até 8 pontos de dano. |
 | Defesa | Consome 10 pontos de energia para bloquear ataques normais e 20 para bloquear completamente ataques especiais. |
-| Resultado | Vitória, empate, Perfect (vitória sem sofrer dano) ou Lasquine (vitória por nocaute com ataque especial). |
+| Resultado | Vitória, empate, Perfect (vitória sem sofrer dano) ou Lasquinê (vitória por nocaute com ataque especial). |
 
 Cada personagem possui um ataque especial próprio: Hornet utiliza uma agulha para puxar o adversário, Ryu lança o Hadouken, Chun-Li executa uma sequência de chutes e Knight empurra o oponente.
 
@@ -356,130 +356,73 @@ A interface de comunicação passou a disponibilizar os seguintes registradores:
 
 ## Testes e resultados
 
-A avaliação do projeto compreende testes da lógica do jogo, simulações dos circuitos digitais, análise dos recursos utilizados na FPGA e medições de desempenho durante a execução na DE1-SoC.
+## Testes e resultados
 
 ### 1. Testes de software
 
-Os testes de software verificam as regras do jogo utilizando funções que simulam o comportamento do driver, permitindo sua execução em um computador sem a necessidade da FPGA.
+A lógica do combate foi testada em computador, sem depender da FPGA, utilizando funções que substituem o driver durante os testes. Foram aprovadas as verificações de movimentação, ataques, defesa, pausa e resultado. O teste automatizado de desempenho permanece pendente de ajuste.
 
-Para executar os testes, acessar o diretório `software/` e utilizar:
+Para executar os testes:
 
 ```bash
+cd software
 make test
 ```
 
-| Teste | Funcionalidades verificadas | Resultado |
-|---|---|---|
-| `teste_luta.c` | Movimentação, ataques, especiais, danos, pausa e resultado. | Aprovado |
-| `teste_defesa.c` | Bloqueio de ataques, consumo de energia e quebra de guarda. | Aprovado |
-| `teste_desempenho.c` | Cálculo e apresentação das métricas de desempenho. | Pendente de atualização |
+[Registro dos testes de software](docs/evidencias/testes-software.log).
 
-O teste de desempenho apresentou uma falha durante a compilação por não possuir uma implementação simulada da função de leitura do FPS da FPGA.
 
-[Consultar registro dos testes de software](docs/evidencias/testes-software.log).
 
-### 2. Pré-visualização das interfaces
+As prévias geradas em software permitem verificar a disposição dos elementos gráficos durante o desenvolvimento do jogo.
 
-As pré-visualizações permitem verificar a organização dos elementos gráficos das telas antes da execução na placa. São geradas a partir dos atributos gráficos definidos pela aplicação em C, utilizando Python e a biblioteca Pillow.
+![Animação de abertura](previas/introducao.gif)
 
-Para gerar as imagens, executar no diretório `software/`:
+*Pré-visualização da abertura do jogo.*
 
-```bash
-make previas
-```
+![Interfaces do jogo](previas/telas.png)
 
-![Abertura animada](previas/introducao.gif)
-
-*Pré-visualização da animação de abertura.*
-
-![Telas do jogo](previas/telas.png)
-
-*Pré-visualização das telas de navegação e preparação da partida.*
-
-![Seleção de arena](previas/05_arenas.png)
-
-*Interface de seleção de arena.*
-
-![Tela de combate](previas/08_partida_salao.png)
-
-*Pré-visualização da arena de combate.*
-
-As imagens foram produzidas por simulação em software e não correspondem a capturas da saída VGA da placa.
+*Pré-visualização dos menus, da seleção de personagens e das arenas.*
 
 ### 3. Simulações de hardware
 
-As simulações realizadas com o Verilator verificam o comportamento dos circuitos digitais a partir de sinais de entrada e resultados esperados.
-
-| Arquivo | Funcionalidade verificada |
-|---|---|
-| `tb_sprite.sv` | Renderização, transparência, escala e sobreposição dos sprites. |
-| `tb_quadro.sv` | Composição da imagem e troca dos framebuffers. |
-| `tb_uc.sv` | Integração entre a Unidade de Controle, o banco de registradores e o motor de sprites. |
-
-Para executar as simulações e verificar a estrutura dos circuitos, acessar o diretório `tests/` e utilizar:
+O Verilator foi utilizado para verificar a renderização dos sprites, a composição dos quadros, a sincronização do vídeo e a integração entre os módulos de controle.
 
 ```bash
+cd tests
 make rtl
 make lint
 ```
 
-As simulações foram aprovadas conforme o [registro original de validação](docs/pacote_original/VALIDACAO.txt).
+Os resultados das simulações dos módulos de referência estão disponíveis no [registro de validação](docs/pacote_original/VALIDACAO.txt).
 
-### 4. Compilação e utilização dos recursos da FPGA
+### 4. Resultados na DE1-SoC
 
-A compilação do projeto no Quartus Prime foi concluída com sucesso. A tabela apresenta a comparação entre os recursos utilizados pelo coprocessador original e pela versão desenvolvida para o Hollow Fighters.
+A execução na placa demonstra a integração entre a lógica do jogo e o coprocessador gráfico, com a exibição dos personagens, ataques, cenários e indicadores da partida no monitor VGA.
 
-| Recurso | Versão anterior | Versão atual |
-|---|---:|---:|
-| Módulos lógicos (ALMs) | 6.880 (21%) | 7.391 (23%) |
-| Registradores | 7.388 | 10.461 |
-| Bits de memória | 2.025.984 (50%) | 2.353.152 (58%) |
-| Blocos de memória RAM | 254 (64%) | 294 (74%) |
-| Blocos DSP | 87 (100%) | 87 (100%) |
+![Partida na DE1-SoC](docs/evidencias/partida.gif)
 
-O aumento da utilização de memória e registradores acompanha a ampliação dos recursos gráficos do coprocessador. Os blocos DSP permanecem totalmente ocupados, e a análise de temporização apresenta uma margem negativa de −6,129 ns, indicando caminhos do circuito que não atendem integralmente às restrições de tempo estabelecidas.
+*Execução do combate na plataforma DE1-SoC.*
 
-Relatórios: [versão anterior](docs/evidencias/fitter-fase2.txt), [versão atual](docs/evidencias/fitter-fase3.txt) e [análise de temporização](docs/evidencias/timing-fase3.txt).
+![Resultado de empate](docs/evidencias/empate.jpeg)
 
-### 5. Desempenho do sistema
+*Tela de resultado da partida exibida no monitor VGA.*
 
-O desempenho é avaliado por meio da taxa de atualização da lógica do jogo no ARM, da taxa de quadros produzidos pela FPGA, do tempo de resposta aos comandos e da utilização do processador.
+### 5. Desempenho
 
-![Medições de desempenho](docs/evidencias/desempenho-slide19.png)
+O desempenho foi avaliado durante a execução do jogo na DE1-SoC, considerando a frequência de atualização, o tempo de resposta aos comandos e a utilização do processador.
 
-*Registro das medições durante a execução na DE1-SoC.*
+![Medições de desempenho](docs/evidencias/metricas.jpeg)
 
-| Indicador | Requisito ou meta | Resultado registrado |
-|---|---|---|
-| Atualização da lógica | Mínimo de 30 atualizações/s | 60,0 atualizações/s |
-| Taxa de quadros na FPGA | Meta de 60 FPS | 59–60 FPS |
-| Tempo de resposta | Máximo de 100 ms | Aproximadamente 5–9 ms até o quadro estar pronto no ARM |
+*Registro das medições de desempenho no terminal.*
 
-Os resultados indicam que o sistema superou a frequência mínima de atualização exigida e manteve a produção de imagens próxima de 60 FPS.
+| Indicador | Resultado observado |
+|---|---|
+| Taxa de atualização no ARM | 60,0 quadros/s |
+| Tempo médio de resposta durante o combate | 6,9 a 13,7 ms |
+| Utilização da CPU durante o combate | 0,3% a 0,4% |
 
-A medição do tempo de resposta considera o intervalo entre o recebimento do comando e a conclusão do processamento no ARM, não incluindo necessariamente o tempo até a exibição da imagem no monitor. O percentual de utilização da CPU e a latência máxima não estão disponíveis nos registros apresentados.
+Os resultados indicam que o sistema supera a frequência mínima exigida de 30 atualizações por segundo, apresentando baixo consumo de processamento. Os tempos de resposta correspondem às médias registradas até a conclusão do processamento no ARM, não incluindo necessariamente o tempo até a exibição da imagem no monitor.
 
-Para obter as medições detalhadas durante a execução do jogo na placa, utilizar:
-
-```bash
-sudo ./hollow_fighters --detalhado | tee -i desempenho.log
-```
-
-O relatório apresenta os tempos de leitura do teclado, atualização da lógica, montagem das cenas e comunicação com o coprocessador, permitindo identificar as etapas com maior custo de processamento.
-
-### 6. Demonstração funcional
-
-A validação do sistema integrado considera os seguintes cenários:
-
-- **Inicialização:** configuração da FPGA, execução da aplicação e apresentação da abertura.
-- **Navegação:** funcionamento dos menus, seleção de personagens, dificuldade e arenas.
-- **Movimentação:** caminhada, salto, aterrissagem e limites da arena.
-- **Combate:** ataques normais, especiais, defesa e detecção de colisões.
-- **Comandos simultâneos:** processamento das ações dos dois jogadores e tratamento de teclas não utilizadas pelo jogo.
-- **Controle da partida:** pausa, retomada, encerramento e início de uma nova partida.
-- **Estabilidade:** continuidade da exibição das imagens durante o combate e as transições entre telas.
-
-A demonstração na DE1-SoC permite avaliar a integração entre a aplicação, o driver e o coprocessador gráfico, complementando os testes realizados separadamente em software e hardware.
 
 ## Limitações e melhorias possíveis
 
