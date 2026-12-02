@@ -1,0 +1,8 @@
+Ataque normal: vida P2 = 96.00; energia P1 = 10 (esperado 96 e 10)
+Defesa: vida P2 = 100.00; energia P2 = 10 (esperado 100 e 10)
+Salto: altura = 97.35 px; Y final = 152.00 (esperado 95-100 e 152)
+Pausa: cronometro antes/depois = 98500/98500 ms
+Vitoria: resultado normal confirmado.
+Perfect: vencedor com 100 de vida e sem dano.
+Partida completa: P1 = 100.00, P2 = 0.00, resultado LASQUINE + PERFECT, tempo restante = 79770 ms
+OK: todos os cenarios visuais passaram.

@@ -7,14 +7,24 @@
 ## Sumário
 
 - [Introdução](#introdução)
+- [Requisitos e características do projeto](#requisitos-e-características-do-projeto)
+- [Recursos utilizados](#recursos-utilizados)
 - [Pré-requisitos](#pré-requisitos)
 - [Como instalar e executar](#como-instalar-e-executar)
 - [Como jogar](#como-jogar)
-- [Requisitos de projeto](#requisitos-de-projeto)
-- [Recursos utilizados](#recursos-utilizados)
 - [Metodologia](#metodologia)
 - [Evolução do coprocessador gráfico](#evolução-do-coprocessador-gráfico)
-- [Testes e resultados](#testes-e-resultados)
+- [Testes](#testes)
+  - [Testes da lógica do jogo](#1-testes-da-lógica-do-jogo)
+  - [Simulações de hardware](#2-simulações-de-hardware)
+  - [Avaliação de desempenho](#3-avaliação-de-desempenho)
+  - [Utilização dos recursos da FPGA](#4-utilização-dos-recursos-da-fpga)
+- [Resultados](#resultados)
+  - [Abertura e interfaces](#1-abertura-e-interfaces)
+  - [Mecânicas de combate](#2-mecânicas-de-combate)
+  - [Controle da partida](#3-controle-da-partida)
+  - [Resultados do combate](#4-resultados-do-combate)
+  - [Partida completa](#5-partida-completa)
 - [Limitações e melhorias possíveis](#limitações-e-melhorias-possíveis)
 - [Conclusão](#conclusão)
 - [Referências](#referências)
@@ -63,7 +73,7 @@ O desenvolvimento do Hollow Fighters considera os requisitos de integração ent
 
 - **Compatibilidade:** manutenção das operações gráficas do coprocessador original, com adaptações nos formatos das instruções necessárias à implementação do jogo.
 
-- **Taxa de atualização:** manutenção de uma frequência de 60 atualizações da lógica do jogo por segundo.
+- **Taxa de atualização:** frequência mínima de 30 atualizações da lógica por segundo, com meta de 60 atualizações por segundo.
 
 - **Tempo de resposta:** processamento dos comandos dos jogadores em um intervalo máximo de 100 ms.
 
@@ -71,7 +81,7 @@ O desenvolvimento do Hollow Fighters considera os requisitos de integração ent
 
 - **Reprodutibilidade:** disponibilização dos códigos-fonte, dos arquivos de configuração do hardware e das instruções necessárias à compilação e à execução do projeto.
 
-O atendimento aos critérios de desempenho e estabilidade é analisado na seção [Testes e resultados](#testes-e-resultados). As adaptações de escopo, as funcionalidades não implementadas e as restrições do sistema são apresentadas na seção [Limitações e melhorias possíveis](#limitações-e-melhorias-possíveis).
+O atendimento aos critérios de desempenho e estabilidade é analisado nas seções [Testes](#testes) e [Resultados](#resultados). As adaptações de escopo, as funcionalidades não implementadas e as restrições do sistema são apresentadas na seção [Limitações e melhorias possíveis](#limitações-e-melhorias-possíveis).
 
 ## Recursos utilizados
 
@@ -280,11 +290,7 @@ A função `luta_iniciar()` posiciona os lutadores em lados opostos da arena, in
 
 A velocidade de deslocamento horizontal é determinada pela dificuldade selecionada. A trajetória dos saltos, tanto verticais quanto acompanhados de deslocamento horizontal, fundamenta-se nas equações horárias do movimento de um projétil. A implementação utiliza um impulso vertical inicial de −330 pixels/s e uma aceleração gravitacional de 550 pixels/s², atualizando a posição e a velocidade vertical a cada passo da simulação. O chão da arena, definido pela constante `CHAO = 152`, estabelece o limite inferior da coordenada Y dos personagens. Ao atingir esse limite, a velocidade vertical é zerada, encerrando a queda.
 
-A detecção de colisões considera as características de cada golpe. No slash, são verificadas as regiões correspondentes aos pixels visíveis do arco de ataque em relação à área atingível do adversário. Dessa forma, o dano é aplicado somente quando ocorre a sobreposição dessas regiões, conforme demonstrado na animação a seguir.
-
-![Demonstração da região de alcance do slash](docs/evidencias/Hollow_Fighters_Colisoes.gif)
-
-*Figura 4 — Demonstração da detecção de colisão e da região de alcance do slash do Knight.*
+A detecção de colisões considera as características de cada golpe. No slash, são verificadas as regiões correspondentes aos pixels visíveis do arco de ataque em relação à área atingível do adversário. Dessa forma, o dano é aplicado somente quando ocorre a sobreposição dessas regiões, conforme demonstrado na seção [Resultados](#resultados).
 
 As principais regras do combate são apresentadas a seguir:
 
@@ -354,105 +360,158 @@ A interface de comunicação passou a disponibilizar os seguintes registradores:
 | `0xFF200008` | Leitura da taxa de quadros da FPGA. |
 | `0xFF20000C` | Identificação da disponibilidade do recurso de medição de FPS. |
 
-## Testes e resultados
+## Testes
 
-A validação do Hollow Fighters foi realizada por meio de testes da lógica do jogo, simulações dos circuitos digitais, pré-visualizações das interfaces e execução na plataforma DE1-SoC.
+### 1. Testes da lógica do jogo
 
-### 1. Testes de software
+Os testes executam as funções originais de `jogo.c` e `luta.c` em um computador Linux. Os comandos do teclado são fornecidos pelo próprio programa de teste, enquanto `gpu_mock.c` substitui as funções do driver gráfico. Dessa forma, é possível verificar a movimentação, o dano, a defesa e as transições de estado sem depender da FPGA.
 
-Os testes executam as funções originais do jogo em situações controladas, simulando comandos do teclado e condições específicas de combate. Para permitir a execução em um computador convencional, o arquivo `gpu_mock.c` disponibiliza funções que substituem temporariamente o driver em Assembly.
+Por exemplo, o trecho de `tests/teste_luta.c` verifica se um ataque normal reduz a vida do adversário de 100 para 96 pontos, mesmo quando a tecla de ataque permanece pressionada. A função `assert()` interrompe o teste caso o resultado seja diferente do esperado.
 
-Cada teste compara os valores produzidos pela lógica do jogo com os resultados esperados.
+```c
+start(&j, RYU);
+e.pressionada[KEY_SPACE] = 1;
+e.segurada[KEY_SPACE] = 1;
+tick(&j, 150);
+assert(j.luta.lutador[1].vida == 9600);
+assert(j.luta.lutador[0].energia == 10);
+```
 
-| Teste | Comportamento verificado |
-|---|---|
-| Movimentação | Atualização das posições dos personagens, saltos e limites da arena. |
-| Ataques | Aplicação de dano, alcance dos golpes e execução dos especiais. |
-| Defesa | Bloqueio de ataques, consumo de energia e quebra de guarda. |
-| Comandos | Processamento de pressionamentos de teclas e ações simultâneas. |
-| Controle da partida | Pausa, retomada e determinação do resultado. |
-
-Para executar os testes em um computador Linux, acessar o diretório `software/` e executar:
+Na reexecução dos testes em computador, a partir da raiz do repositório, foi utilizado:
 
 ```bash
+cd software
 make test
 ```
 
-![Resultados dos testes automatizados](docs/evidencias/resultado-testes-software.png)
+```text
+OK: especiais, dano, clique, pausa, pulo, resultados, pulsos e thread.
+OK: guarda dos dois jogadores, quatro especiais, quebra e resultado por Esc.
+```
 
-*Resultados da execução dos testes de software.*
+Os testes de combate e defesa foram aprovados. O teste de desempenho automatizado apresentou erro de ligação por ausência da função simulada `asm_gpu_ler_fps()`.
 
+Para complementar a verificação, foram executados cenários específicos com registro dos valores obtidos e geração de imagens a partir das funções gráficas originais do jogo.
 
-[Consultar registro dos testes de software](docs/evidencias/testes-software.log).
+| Cenário | Resultado esperado | Resultado obtido |
+|---|---|---|
+| Ataque normal | Vida do alvo: 96; energia do atacante: 10 | 96; 10 |
+| Defesa de ataque normal | Vida: 100; energia restante: 10 | 100; 10 |
+| Salto e aterrissagem | Altura entre 95 e 100 pixels; retorno a Y = 152 | 97,35 pixels; Y = 152 |
+| Pausa | Cronômetro inalterado | 98.500 ms antes e depois |
+| Vitória e Perfect | Resultado correspondente à condição de vitória | Ambos confirmados |
+| Partida completa | P1 vence por especial sem sofrer dano | P1: 100; P2: 0; Lasquinê e Perfect |
 
-Já as simulações são realizadas com o Verilator, utilizando arquivos em SystemVerilog que fornecem sinais de entrada aos circuitos e verificam suas respostas.
+![Saída dos testes lógicos](docs/evidencias/resultado-testes-software.png)
 
-- **`tb_sprite.sv`:** verifica a renderização, a transparência, a escala e a sobreposição dos sprites.
-- **`tb_quadro.sv`:** verifica a composição dos quadros e a troca das memórias de imagem.
-- **`tb_uc.sv`:** verifica a comunicação entre a Unidade de Controle, o banco de registradores e o motor de sprites.
+*Valores obtidos na execução dos cenários de teste em Linux, apresentados em formato visual.*
 
-Para executar as simulações, acessar o diretório `tests/` e utilizar:
+O código utilizado para gerar as evidências está em [`tests/visualizacao/`](tests/visualizacao/README.md), com instruções para reprodução. As animações resultantes são apresentadas na seção [Resultados](#resultados).
+
+### 2. Simulações de hardware
+
+As simulações com o Verilator verificam o comportamento dos circuitos descritos em Verilog, utilizando os arquivos de teste `tb_sprite.sv`, `tb_quadro.sv` e `tb_uc.sv`. São verificadas a renderização dos sprites, a troca das memórias de quadro e a comunicação entre os módulos de controle.
 
 ```bash
+cd tests
 make rtl
 make lint
 ```
 
-Os resultados das simulações dos módulos de referência encontram-se no [registro de validação](docs/pacote_original/VALIDACAO.txt).
+O registro de validação dos módulos de referência indica aprovação das simulações. A validação integral do hardware é complementada pela execução na placa.
 
-### 3. Pré-visualização das interfaces
-
-A composição das telas foi verificada por meio de imagens geradas a partir dos elementos gráficos definidos pela aplicação em C. O programa `renderizar.py` utiliza esses dados para reproduzir visualmente as cenas do jogo.
-
-![Abertura animada](previas/introducao.gif)
-
-*Pré-visualização da animação de abertura.*
-
-![Interfaces do jogo](previas/telas.png)
-
-*Pré-visualizações dos menus, da seleção de personagens e das arenas durante o desenvolvimento.*
-
-Essas imagens permitem avaliar a organização dos elementos gráficos antes da execução na FPGA.
-
-### 4. Validação das mecânicas de combate
-
-A detecção de colisões considera a sobreposição entre a região de alcance do ataque e a área atingível do adversário. A animação apresenta situações em que o golpe está dentro e fora do alcance necessário para aplicar dano.
-
-![Detecção de colisões](docs/evidencias/Hollow_Fighters_Colisoes.gif)
-
-*Demonstração da região de alcance do slash e das condições de colisão.*
-
-### 5. Execução na DE1-SoC
-
-A execução na placa permite verificar o funcionamento integrado da aplicação em C, do driver em Assembly ARM e do coprocessador gráfico.
-
-![Partida na DE1-SoC](docs/evidencias/partida.gif)
-
-*Demonstração da movimentação dos personagens, dos ataques e da atualização dos elementos gráficos durante uma partida.*
-
-![Resultado da partida](docs/evidencias/empate.jpeg)
-
-*Tela de resultado de empate exibida no monitor VGA.*
-
-### 6. Avaliação de desempenho
-
-Durante a execução do jogo, foram registradas a frequência de atualização da aplicação, a utilização do processador e o tempo de resposta aos comandos do teclado.
+### 3. Avaliação de desempenho
 
 ![Medições de desempenho](docs/evidencias/metricas.jpeg)
 
-*Registro das medições realizadas durante a execução na DE1-SoC.*
+*Registro das medições durante a execução na DE1-SoC.*
 
 | Indicador | Resultado observado |
 |---|---:|
 | Taxa de atualização no ARM | 60,0 quadros/s |
-| Taxa de quadros na FPGA | 59–60 quadros/s |
+| Taxa de quadros na FPGA (registro da apresentação) | 59–60 quadros/s |
 | Tempo médio de resposta durante o combate | 6,9–13,7 ms |
 | Utilização da CPU durante o combate | 0,3–0,4% |
 
-O sistema superou a frequência mínima exigida de 30 atualizações por segundo. A baixa utilização do processador evidencia a distribuição do processamento entre o ARM e o coprocessador gráfico.
+A taxa de atualização registrada supera o mínimo de 30 atualizações por segundo. Os tempos de resposta correspondem às médias até a conclusão do processamento no ARM; a latência máxima até a exibição no monitor não foi medida integralmente.
 
-Os tempos de resposta apresentados correspondem às médias registradas até a conclusão do processamento no ARM, não incluindo necessariamente o intervalo até a exibição da imagem no monitor. A latência máxima ainda requer validação.
+### 4. Utilização dos recursos da FPGA
 
+A compilação no Quartus foi concluída com sucesso. A ampliação dos recursos gráficos resultou na seguinte ocupação do hardware:
+
+| Recurso | Versão anterior | Versão atual |
+|---|---:|---:|
+| Módulos lógicos (ALMs) | 6.880 (21%) | 7.391 (23%) |
+| Registradores | 7.388 | 10.461 |
+| Bits de memória | 2.025.984 (50%) | 2.353.152 (58%) |
+| Blocos RAM | 254 (64%) | 294 (74%) |
+| Blocos DSP | 87 (100%) | 87 (100%) |
+
+A análise de temporização registra margem negativa de −6,129 ns; portanto, ainda há caminhos que não atendem às restrições de tempo. [Relatório de compilação](docs/evidencias/fitter-fase3.txt) e [análise de temporização](docs/evidencias/timing-fase3.txt).
+
+## Resultados
+
+### 1. Abertura e interfaces
+
+![Abertura animada](previas/introducao.gif)
+
+*Animação de abertura — pré-visualização em software.*
+
+![Interfaces do jogo](previas/telas.png)
+
+*Menus, opções, seleção de personagens e arenas — pré-visualizações do desenvolvimento.*
+
+### 2. Mecânicas de combate
+
+![Alcance do slash](docs/evidencias/Hollow_Fighters_Colisoes.gif)
+
+*Alcance do slash: comparação entre um golpe que atinge o adversário e outro que não o alcança — ilustração da colisão.*
+
+![Ataque normal](docs/evidencias/sim_ataque.gif)
+
+*Ataque normal: redução da vida do adversário de 100 para 96 pontos — teste em software.*
+
+![Defesa](docs/evidencias/sim_defesa.gif)
+
+*Defesa: bloqueio do ataque com consumo de energia e preservação da vida — teste em software.*
+
+![Salto](docs/evidencias/sim_salto.gif)
+
+*Salto com deslocamento horizontal e retorno ao chão da arena — teste em software.*
+
+### 3. Controle da partida
+
+![Pausa e retomada](docs/evidencias/sim_pausa.gif)
+
+*Pausa e retomada: interrupção temporária da luta e do cronômetro — teste em software.*
+
+### 4. Resultados do combate
+
+![Vitória](docs/evidencias/sim_vitoria.gif)
+
+*Vitória por nocaute com ataque normal — teste em software.*
+
+![Perfect](docs/evidencias/sim_perfect.gif)
+
+*Perfect: vitória sem sofrer dano — teste em software.*
+
+![Lasquinê](docs/evidencias/lasquine_real.gif)
+
+*Lasquinê: vitória com ataque especial — gravação real da execução na DE1-SoC.*
+
+![Empate](docs/evidencias/empate.jpeg)
+
+*Resultado de empate exibido no monitor VGA durante a execução na DE1-SoC.*
+
+### 5. Partida completa
+
+![Trecho de partida na placa](docs/evidencias/partida_real.gif)
+
+*Trecho integral do vídeo registrado na DE1-SoC, com o especial da Hornet e o resultado da luta.*
+
+![Partida completa](docs/evidencias/sim_partida_completa.gif)
+
+*Partida completa de Ryu contra Knight, da inicialização ao nocaute com Hadouken, resultando em Lasquinê e Perfect — execução automatizada da lógica do jogo, com pré-visualização das cenas.*
 
 ## Limitações e melhorias possíveis
 
