@@ -212,21 +212,22 @@ flowchart LR
 
 *Figura 1 — Fluxo de informações entre a entrada do usuário, a aplicação no ARM e o coprocessador na FPGA.*
 
-### 2. Organização dos arquivos e do game loop
+### 2. Organização dos módulos de software
+
+Os arquivos com extensão `.c` contêm a implementação das funções, enquanto os arquivos de cabeçalho (`.h`) apresentam as declarações de funções, constantes e estruturas de dados utilizadas na comunicação entre os módulos. O arquivo `.S` contém as rotinas implementadas em Assembly ARM.
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `main.c` | Inicialização, coordenação do game loop, temporização e encerramento |
-| `entrada.c` / `entrada.h` | Leitura do teclado, armazenamento das teclas e sincronização entre threads |
-| `jogo.c` / `jogo.h` | Estados, transições e estruturas compartilhadas do jogo |
-| `luta.c` | Física, regras do combate e composição da tela de luta |
-| `telas.c` / `telas.h` | Seleção e composição da tela correspondente ao estado atual |
-| `grafico.c` / `grafico.h` | Estrutura `Cena`, funções gráficas e envio diferencial de objetos |
-| `gpu_isa.h` / `gpu_driver.S` | API em C, codificação da ISA e acesso MMIO |
-| `desempenho.c` / `desempenho.h` | Medições de quadros, latência e utilização da CPU |
-| `Makefile` | Compilação e ligação dos módulos; execução dos testes |
-
-O loop principal possui uma meta de 60 quadros/s, com intervalo de aproximadamente 16,67 ms. A cada iteração, copia as entradas, atualiza o jogo, monta a cena e chama `grafico_apresentar()`. O uso de `CLOCK_MONOTONIC` e de espera com prazo absoluto evita somar sistematicamente o tempo de processamento ao intervalo entre quadros. A simulação do combate utiliza passos de 10 ms, podendo executar mais de um passo antes da composição de um quadro.
+| `main.c` | Inicializa os componentes do jogo, coordena o ciclo principal de execução, controla a frequência de atualização e realiza o encerramento da aplicação. |
+| `entrada.c` / `entrada.h` | Realizam a leitura dos comandos do teclado, identificam as teclas pressionadas e mantêm essas informações disponíveis para a lógica do jogo. |
+| `jogo.c` / `jogo.h` | Definem os estados do jogo, controlam as transições entre as telas e armazenam as informações relacionadas aos jogadores e à partida. |
+| `luta.c` | Implementa as regras do combate, incluindo movimentação, gravidade, colisões, ataques, defesa, vida e energia, além de definir os elementos gráficos da tela de luta. |
+| `telas.c` / `telas.h` | Selecionam e organizam os elementos gráficos que compõem a tela correspondente ao estado atual do jogo. |
+| `grafico.c` / `grafico.h` | Organizam os elementos gráficos de cada cena e encaminham ao driver as instruções necessárias para atualizar a imagem. |
+| `gpu_isa.h` | Declara as funções do driver em Assembly que podem ser chamadas pelos módulos escritos em C. |
+| `gpu_driver.S` | Implementa as funções responsáveis pela codificação e transmissão das instruções ao coprocessador gráfico. |
+| `desempenho.c` / `desempenho.h` | Realizam as medições de desempenho da aplicação, considerando a taxa de atualização, o tempo de processamento, a latência dos comandos e a utilização do processador. |
+| `Makefile` | Automatiza a compilação dos arquivos, a geração do executável e a execução dos testes de software. |
 
 ### 3. Comunicação teclado–placa e concorrência
 
