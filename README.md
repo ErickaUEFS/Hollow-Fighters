@@ -41,6 +41,52 @@ O sistema contempla navegação por menus, seleção de personagens e arenas, n�
 | `docs/` | Evidências e documentos originais de validação. |
 
 
+## Requisitos e características do projeto
+
+O desenvolvimento do Hollow Fighters considera os requisitos de integração entre hardware e software, as funcionalidades necessárias à realização das partidas e as condições de desempenho do sistema.
+
+- **Plataforma de execução:** funcionamento na DE1-SoC, com a aplicação executada no processador ARM sob o sistema operacional Linux e a geração do sinal VGA realizada pela FPGA.
+
+- **Arquitetura do sistema:** organização em três camadas, constituídas pela aplicação em C, pelo driver em Assembly ARM e pelo coprocessador gráfico desenvolvido em Verilog.
+
+- **Comunicação entre hardware e software:** acesso ao coprocessador exclusivamente por meio das funções disponibilizadas pelo driver, sem manipulação direta dos registradores do hardware pela aplicação em C.
+
+- **Interface do jogo:** disponibilização de abertura animada, menu inicial, configurações de dificuldade, seleção de personagens e arenas, tela de combate, pausa e apresentação do resultado.
+
+- **Mecânica de combate:** interação entre dois jogadores, contemplando movimentação, saltos, colisões, ataques normais e especiais, defesa e gerenciamento de vida e energia.
+
+- **Controle dos jogadores:** processamento de comandos simultâneos por meio de um teclado USB, com teclas específicas para cada jogador.
+
+- **Controle da partida:** gerenciamento do tempo de combate, pausa, retomada, determinação do vencedor e possibilidade de iniciar novas partidas.
+
+- **Processamento gráfico:** composição das imagens utilizando sprites, tiles, polígonos e paletas de cores, sem utilização de bibliotecas gráficas externas para renderização durante a execução do jogo.
+
+- **Compatibilidade:** manutenção das operações gráficas do coprocessador original, com adaptações nos formatos das instruções necessárias à implementação do jogo.
+
+- **Taxa de atualização:** manutenção de uma frequência de 60 atualizações da lógica do jogo por segundo.
+
+- **Tempo de resposta:** processamento dos comandos dos jogadores em um intervalo máximo de 100 ms.
+
+- **Estabilidade do vídeo:** exibição contínua das imagens, sem perda de sincronismo durante a execução.
+
+- **Reprodutibilidade:** disponibilização dos códigos-fonte, dos arquivos de configuração do hardware e das instruções necessárias à compilação e à execução do projeto.
+
+O atendimento aos critérios de desempenho e estabilidade é analisado na seção [Testes e resultados](#testes-e-resultados). As adaptações de escopo, as funcionalidades não implementadas e as restrições do sistema são apresentadas na seção [Limitações e melhorias possíveis](#limitações-e-melhorias-possíveis).
+
+## Recursos utilizados
+
+| Recurso | Aplicação |
+|---|---|
+| DE1-SoC — ARM Cortex-A9 e Cyclone V | Execução do jogo e implementação do coprocessador |
+| Verilog e Quartus Prime Lite | Descrição, síntese e programação do hardware |
+| Platform Designer (Qsys) | Integração da interface MMIO com o HPS |
+| C, Assembly ARMv7, GCC e Make | Desenvolvimento e compilação do software e do driver |
+| Linux, evdev e Pthreads | Aquisição de entradas e execução concorrente |
+| ROMs MIF, tilemaps HEX e paleta RGB | Armazenamento e representação dos recursos gráficos |
+| GCC, GPU simulada e Verilator | Testes de software e simulações RTL |
+| SSH, SCP e GitHub | Transferência, versionamento e documentação |
+
+
 ## Pré-requisitos
 
 - Kit de desenvolvimento DE1-SoC (Cyclone V, dispositivo 5CSEMA5F31C6), com Linux embarcado no HPS e acesso à ponte HPS–FPGA.
@@ -140,58 +186,10 @@ A abertura dura nove segundos e não pode ser pulada. No menu, W/S ou ↑/↓ se
 
 Na pausa, W/S ou ↑/↓ alternam entre **CONTINUAR** e **MENU**; Espaço ou Enter numérico confirmam. Na tela de resultado, um novo pressionamento de Esc retorna ao menu, conforme a versão de software de 17/11.
 
-Os personagens disponíveis são Hornet, Ryu, Chun-Li e Knight. As arenas são Templo, Dragão, Espaço, Castelo e Salão Azul. A dificuldade altera a velocidade horizontal de ambos os jogadores: Fácil (70 pixels/s), Normal (112 pixels/s) e Difícil (392 pixels/s).
+Os jogadores podem escolher entre quatro personagens: Hornet, Ryu, Chun-Li e Knight. As partidas podem ser realizadas em cinco arenas: Templo, Lua, Espaço, Castelo e Cidade Toro.
 
-## Requisitos de projeto
+O jogo disponibiliza três níveis de dificuldade — Fácil, Normal e Difícil — que determinam a velocidade de deslocamento horizontal de ambos os lutadores, correspondendo a 70, 112 e 392 pixels por segundo, respectivamente.
 
-Os requisitos são organizados em funcionais, relativos ao comportamento da aplicação e às operações do coprocessador, e não funcionais, referentes à arquitetura, ao desempenho, à estabilidade e à reprodução do sistema. Os critérios de validação são apresentados na seção [Testes e resultados](#testes-e-resultados).
-
-### Requisitos funcionais (RF)
-
-| ID | Requisito | Implementação |
-|---|---|---|
-| RF01 | Disponibilizar abertura, menu e opções | Abertura temporizada e navegação por teclado. |
-| RF02 | Permitir seleção de personagens e cenários | Quatro personagens, cinco arenas e confirmação individual dos jogadores. |
-| RF03 | Disponibilizar níveis de dificuldade | Três níveis selecionáveis, com alteração da velocidade horizontal dos lutadores. |
-| RF04 | Processar comandos simultâneos dos jogadores | Leitura de eventos de teclado USB, com mapeamentos independentes. |
-| RF05 | Simular movimentação e combate | Caminhada, salto, gravidade, colisões, ataques normais e especiais, defesa, vida e energia. |
-| RF06 | Controlar o andamento da partida | Cronômetro de 99 s, pausa, retomada e retorno ao menu para nova partida. |
-| RF07 | Determinar e exibir o resultado | Vitória, empate e classificações de desempenho no combate. |
-| RF08 | Compor as telas conforme o estado atual | Máquina de estados e montagem de cenas com sprites, polígonos, textos e fundos. |
-| RF09 | Disponibilizar operações gráficas pela API Assembly | Inicialização, configuração de registradores, paleta, seleção de tiles e sprites residentes, desenho de polígonos, controle de sincronização e consulta de status. |
-| RF10 | Controlar a transmissão de instruções | Consulta de disponibilidade da FIFO, espera limitada e registro de erros de comunicação. |
-| RF11 | Disponibilizar indicadores de desempenho | Contagem de quadros no ARM e na FPGA, tempos de processamento, latência e utilização de CPU. |
-
-### Requisitos não funcionais (RNF)
-
-| ID | Requisito | Critério técnico / situação |
-|---|---|---|
-| RNF01 | Plataforma de execução | Aplicação em C para ARMv7/Linux embarcado na DE1-SoC; saída VGA gerada pela FPGA. |
-| RNF02 | Modularidade e encapsulamento | Separação entre entrada, controle de estados, simulação, composição gráfica e driver; interfaces definidas em cabeçalhos `.h`. |
-| RNF03 | Independência do hardware gráfico | Acesso ao coprocessador exclusivamente pela API Assembly, sem escrita direta nos registradores pela aplicação C e sem bibliotecas gráficas de terceiros na execução. |
-| RNF04 | Concorrência e integridade dos dados | Duas threads POSIX e proteção do estado compartilhado por mutex. |
-| RNF05 | Taxa de atualização lógica | Mínimo de 30 atualizações/s; meta de 60 quadros/s. A amostra registrada apresenta 60,0 iterações/s. |
-| RNF06 | Tempo de resposta | Limite de 100 ms; amostra de aproximadamente 5–9 ms até o quadro pronto no ARM. A latência máxima e a latência até a exibição ainda requerem validação. |
-| RNF07 | Consistência da simulação | Passo físico fixo de 10 ms, desacoplado da taxa de atualização gráfica. |
-| RNF08 | Estabilidade do vídeo | Framebuffer duplo e troca sincronizada ao VSYNC; 59–60 trocas/s registradas. A estabilidade contínua e o fechamento de temporização ainda requerem validação. |
-| RNF09 | Eficiência da comunicação | Comparação entre cenas consecutivas e envio seletivo dos objetos modificados. |
-| RNF10 | Compatibilidade da interface | Preservação dos nove opcodes originais; adaptação necessária dos formatos de instruções de sprites e da API. |
-| RNF11 | Reprodutibilidade e manutenção | Compilação pelo Makefile, projeto Quartus, documentação da API, testes automatizados e registros experimentais. |
-
-Os requisitos funcionais descrevem os recursos implementados, cuja validação experimental é apresentada na seção de testes. As funcionalidades adicionais não implementadas e as restrições de validação são discriminadas em [Limitações e melhorias possíveis](#limitações-e-melhorias-possíveis).
-
-## Recursos utilizados
-
-| Recurso | Aplicação |
-|---|---|
-| DE1-SoC — ARM Cortex-A9 e Cyclone V | Execução do jogo e implementação do coprocessador |
-| Verilog e Quartus Prime Lite | Descrição, síntese e programação do hardware |
-| Platform Designer (Qsys) | Integração da interface MMIO com o HPS |
-| C, Assembly ARMv7, GCC e Make | Desenvolvimento e compilação do software e do driver |
-| Linux, evdev e Pthreads | Aquisição de entradas e execução concorrente |
-| ROMs MIF, tilemaps HEX e paleta RGB | Armazenamento e representação dos recursos gráficos |
-| GCC, GPU simulada e Verilator | Testes de software e simulações RTL |
-| SSH, SCP e GitHub | Transferência, versionamento e documentação |
 
 ## Metodologia
 
