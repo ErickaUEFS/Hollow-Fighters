@@ -22,9 +22,9 @@
 
 ## Introdução
 
-O **Hollow Fighters** é um jogo de luta local para dois jogadores, desenvolvido em C para a plataforma DE1-SoC. A aplicação utiliza um [coprocessador gráfico programável](https://github.com/ErickaUEFS/Coprocessador-Grafico-Programavel), implementado em Verilog, com conjunto de instruções (ISA) próprio de 32 bits e interface de acesso em Assembly ARM.
+O **Hollow Fighters** é um jogo de luta para dois jogadores, desenvolvido em linguagem de programação C para a plataforma DE1-SoC. A aplicação utiliza um [coprocessador gráfico programável](https://github.com/ErickaUEFS/Coprocessador-Grafico-Programavel), implementado em Verilog, com conjunto de instruções (ISA) próprio de 32 bits e interface de acesso em Assembly ARM.
 
-A lógica do jogo é executada no processador ARM do HPS (*Hard Processor System*) sob Linux embarcado. O coprocessador, implementado na FPGA, realiza a composição gráfica e gera o sinal VGA. A comunicação entre os componentes ocorre por entrada/saída mapeada em memória (MMIO), encapsulada no driver.
+A lógica do jogo é executada no processador ARM do HPS (*Hard Processor System*) sob o sistema operacional Linux, responsável pelo gerenciamento dos recursos computacionais e dos dispositivos de entrada. O coprocessador, implementado na FPGA, realiza a composição gráfica e gera o sinal VGA. A comunicação entre os componentes ocorre por entrada/saída mapeada em memória (MMIO), encapsulada no driver.
 
 O sistema contempla navegação por menus, seleção de personagens e arenas, níveis de dificuldade e combate com movimentação, ataques, defesa e golpes especiais. A implementação integra máquinas de estados, execução concorrente, sincronização por exclusão mútua e gerenciamento de recursos gráficos.
 
