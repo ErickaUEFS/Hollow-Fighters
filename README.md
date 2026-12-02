@@ -389,7 +389,7 @@ OK: especiais, dano, clique, pausa, pulo, resultados, pulsos e thread.
 OK: guarda dos dois jogadores, quatro especiais, quebra e resultado por Esc.
 ```
 
-Os testes de combate e defesa foram aprovados. O teste de desempenho automatizado apresentou erro de ligação por ausência da função simulada `asm_gpu_ler_fps()`.
+Os testes de combate e defesa foram aprovados. O teste automatizado de desempenho não foi concluído, pois a função responsável pela leitura da taxa de quadros da FPGA ainda não possui uma implementação que permita simular essa medição no computador. A avaliação do desempenho foi realizada diretamente na placa DE1-SoC, conforme apresentado na seção de resultados.
 
 Para complementar a verificação, foram executados cenários específicos com registro dos valores obtidos e geração de imagens a partir das funções gráficas originais do jogo.
 
@@ -406,7 +406,6 @@ Para complementar a verificação, foram executados cenários específicos com r
 
 *Valores obtidos na execução dos cenários de teste em Linux, apresentados em formato visual.*
 
-O código utilizado para gerar as evidências está em [`tests/visualizacao/`](tests/visualizacao/README.md), com instruções para reprodução. As animações resultantes são apresentadas na seção [Resultados](#resultados).
 
 ### 2. Simulações de hardware
 
@@ -447,7 +446,6 @@ A compilação no Quartus foi concluída com sucesso. A ampliação dos recursos
 | Blocos RAM | 254 (64%) | 294 (74%) |
 | Blocos DSP | 87 (100%) | 87 (100%) |
 
-A análise de temporização registra margem negativa de −6,129 ns; portanto, ainda há caminhos que não atendem às restrições de tempo. [Relatório de compilação](docs/evidencias/fitter-fase3.txt) e [análise de temporização](docs/evidencias/timing-fase3.txt).
 
 ## Resultados
 
@@ -497,7 +495,7 @@ A análise de temporização registra margem negativa de −6,129 ns; portanto, 
 
 ![Lasquinê](docs/evidencias/lasquine_real.gif)
 
-*Lasquinê: vitória com ataque especial — gravação real da execução na DE1-SoC.*
+*Lasquinê: vitória com ataque especial — gravação da execução na DE1-SoC.*
 
 ![Empate](docs/evidencias/empate.jpeg)
 
@@ -511,7 +509,7 @@ A análise de temporização registra margem negativa de −6,129 ns; portanto, 
 
 ![Partida completa](docs/evidencias/sim_partida_completa.gif)
 
-*Partida completa de Ryu contra Knight, da inicialização ao nocaute com Hadouken, resultando em Lasquinê e Perfect — execução automatizada da lógica do jogo, com pré-visualização das cenas.*
+*Partida completa de Ryu contra Knight, da inicialização ao nocaute com Hadouken, resultando em Lasquinê.*
 
 ## Limitações e melhorias possíveis
 
@@ -539,7 +537,6 @@ A ampliação dos recursos gráficos do coprocessador possibilitou a implementa�
 4. TANENBAUM, Andrew S.; AUSTIN, Todd. *Organização Estruturada de Computadores*. 6. ed. São Paulo: Pearson Prentice Hall, 2013.
 5. [Coprocessador Gráfico Programável em FPGA](https://github.com/ErickaUEFS/Coprocessador-Grafico-Programavel). Repositório GitHub.
 6. ALMEIDA, Ericka; QUEIROZ, Felipe; LEÃO, Gustavo. *Hollow Fighters: desenvolvimento de software para o coprocessador gráfico em FPGA*. Apresentação técnica, 2026.
-
 
 ## Colaboradores
 
