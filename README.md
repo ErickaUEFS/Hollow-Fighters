@@ -541,7 +541,7 @@ A ampliação dos recursos gráficos do coprocessador possibilitou a implementa�
 ## Colaboradores
 
 - [Ericka Almeida](https://github.com/ErickaUEFS)
-- Felipe Queiroz
-- Gustavo Leão
+- [Felipe Queiroz](https://github.com/felpsq)
+- [Gustavo Leão](https://github.com/GustavolLeao)
 
 **Tutor:** Wild Freitas — Universidade Estadual de Feira de Santana (UEFS).
